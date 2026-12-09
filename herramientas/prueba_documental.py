@@ -14,6 +14,7 @@ from importar_boletin_ots import avisos
 from importar_boletines_historicos import avisos as avisos_archivados
 from datetime import date
 from importar_mercosur import original
+from importar_resoluciones_congreso import buscar as buscar_resoluciones
 from indices_bcra import claves as claves_del_indice, indices_para
 from recuperar_originales_historicos import atribuir
 from certificar_corpus import comprobar
@@ -86,6 +87,18 @@ class PruebaDocumental(unittest.TestCase):
             (("10870", "2014-10-22"), ("B", 1)), (("5570", "2014-11-03"), ("A", 2))])
         html = '<a href="/archivos/Pdfs/Indices2014.pdf">2014</a><option value="/archivos/Pdfs/ind0126.pdf">'
         self.assertEqual(len(list(indices_para(html, {"2014-10-22"}))), 1)
+
+    def test_resolucion_sin_numero_exige_el_aviso_y_una_ficha_unica(self):
+        pagina = ("Primera Sección BOLETIN OFICIAL Nº 32.517 12\n#I27I#\nHonorable Cámara de Diputados\n"
+                  "Resolución S/N\nBs. As., 24/10/2012\nArtículo 1° — Declarar la validez del decreto "
+                  "2.111 de fecha 30 de diciembre de 2010.\n#F27F#")
+        ficha = {"id_norma": "3", "numero_boletin": "32517", "pagina_boletin": "12",
+                 "fecha_boletin": "2012-11-07", "fecha_sancion": "2012-10-24",
+                 "organismo_origen": "HONORABLE CAMARA DE DIPUTADOS DE LA NACION",
+                 "texto_resumido": "DECLARAR LA VALIDEZ DEL DECRETO 2111 DE FECHA 30 DE DICIEMBRE DE 2010."}
+        self.assertEqual([r[:2] for r in buscar_resoluciones(pagina, [ficha])], [(3, "27")])
+        self.assertFalse(list(buscar_resoluciones(pagina, [ficha, dict(ficha, id_norma="4")])))
+        self.assertFalse(list(buscar_resoluciones(pagina.replace("#F27F#", "#F28F#"), [ficha])))
 
     def test_cabecera_espaciada_del_banco_central(self):
         s = 'C O M U N I C A C I O N    " B "  6137      I 01/04/97\n A LAS ENTIDADES'
