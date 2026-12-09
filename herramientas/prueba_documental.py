@@ -156,11 +156,12 @@ class PruebaDocumental(unittest.TestCase):
     def test_una_interrupcion_silenciosa_de_lean_no_aprueba_el_lote(self):
         for codigo, salida in [(-9, ""), (0, ""), (1, "VERIFICACION_TERMINADA\n")]:
             with patch(
-                "certificar_corpus.subprocess.run", return_value=CompletedProcess([], codigo, salida, "")
+                "certificar_corpus.ejecucion_lean.ejecutar",
+                return_value=CompletedProcess([], codigo, salida, ""),
             ):
                 self.assertTrue(comprobar("example : True := True.intro"))
         with patch(
-            "certificar_corpus.subprocess.run",
+            "certificar_corpus.ejecucion_lean.ejecutar",
             return_value=CompletedProcess([], 0, "VERIFICACION_TERMINADA\n", ""),
         ):
             self.assertEqual(comprobar("example : True := True.intro"), "")
@@ -216,6 +217,46 @@ class PruebaDocumental(unittest.TestCase):
             truncado = codigo.replace("[(0, 0), (1, ", "[(1, ")
             self.assertNotEqual(truncado, codigo)
             self.assertNotEqual(lean(truncado).returncode, 0)
+
+    def test_los_bloques_prueban_cobertura_y_rechazan_una_aparicion_inventada(self):
+        from corpus_nacional import RAIZ
+        from ejecucion_lean import ejecutar
+
+        r = dict(
+            id=4, tipo="Resolución", numero="2", fecha="2020-01-01", huella_texto="prueba", version="original"
+        )
+        texto = "\n".join(f"Artículo {i % 30 + 1}. Tramo {i}." for i in range(37))
+        detalle, fuente = modulo(r, {}, texto, por_bloques=True)
+        self.assertEqual(detalle["articulos"], 37)
+        self.assertIn("cubrenAlUnir cobertura0", fuente)
+        orden = ["lake", "env", "lean", "--stdin", "-j1"]
+        ok = ejecutar(
+            orden, cwd=RAIZ, input=fuente + "\n#print axioms Gen.Doc4Original.coberturaSinHuecos", timeout=60
+        )
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertNotIn("sorryAx", ok.stdout)
+        mala = fuente.replace("[(0, 0),", "[(1, 0),")
+        self.assertNotEqual(mala, fuente)
+        error = ejecutar(orden, cwd=RAIZ, input=mala, timeout=60)
+        self.assertNotEqual(error.returncode, 0)
+
+    def test_el_vencimiento_del_verificador_termina_tambien_el_proceso_hijo(self):
+        import sys
+        from ejecucion_lean import ejecutar
+
+        with TemporaryDirectory() as carpeta:
+            archivo = Path(carpeta) / "pid"
+            codigo = (
+                "import pathlib,subprocess,sys,time; "
+                "p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(15)']); "
+                "pathlib.Path(sys.argv[1]).write_text(str(p.pid));time.sleep(15)"
+            )
+            with self.assertRaises(subprocess.TimeoutExpired):
+                ejecutar([sys.executable, "-c", codigo, str(archivo)], cwd=carpeta, input="", timeout=1.5)
+            estado = subprocess.run(
+                ["ps", "-p", archivo.read_text(), "-o", "stat="], capture_output=True, text=True
+            )
+            self.assertTrue(estado.returncode != 0 or estado.stdout.strip().startswith("Z"))
 
     def test_una_captura_legacy_exige_el_archivo_exacto_del_catalogo(self):
         ruta = "/infolegInternet/anexos/0-4999/15/norma.htm"

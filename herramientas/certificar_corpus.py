@@ -16,6 +16,8 @@ from pathlib import Path
 
 import analizar_normas as analisis
 import generar
+import ejecucion_lean
+from revisiones_lean import compatibles
 from corpus_nacional import BASE, BD, RAIZ, ruta_oficial
 
 CENTRALES = {s["id_norma"]: s for s in analisis.CORE_STATUTES}
@@ -32,6 +34,7 @@ def version_herramientas():
     h = sha256()
     for ruta in [
         Path(__file__),
+        Path(ejecucion_lean.__file__),
         Path(analisis.__file__),
         Path(generar.__file__),
         RAIZ / "ArLaw/Basic.lean",
@@ -111,17 +114,16 @@ def preparar_modulo(fila, caminos, carpeta):
 
 
 def comprobar(texto):
-    p = subprocess.run(
+    p = ejecucion_lean.ejecutar(
         ["lake", "env", "lean", "--stdin", "-j1", "-M1800", "-s65536"],
         cwd=RAIZ,
         input=texto + '\n#eval IO.println "VERIFICACION_TERMINADA"\n',
-        text=True,
-        capture_output=True,
         timeout=600,
-        check=False,
     )
     if p.returncode or p.stdout.splitlines()[-1:] != ["VERIFICACION_TERMINADA"]:
-        return (p.stdout + p.stderr).strip()[-1500:] or f"Lean terminó sin confirmar el lote (código {p.returncode})."
+        return (p.stdout + p.stderr).strip()[
+            -1500:
+        ] or f"Lean terminó sin confirmar el lote (código {p.returncode})."
     return ""
 
 
@@ -216,10 +218,11 @@ def main():
             """
             SELECT v.id,v.version FROM versiones v LEFT JOIN certificados c USING(id,version)
             WHERE v.estado IN ('recuperado','copia_fechada') AND
-              (c.id IS NULL OR c.huella_herramientas!=? OR c.huella_texto!=CASE
+              (c.id IS NULL OR c.huella_herramientas NOT IN (?,?) OR c.huella_texto!=CASE
                 WHEN v.estado='recuperado' THEN v.sha256 ELSE (SELECT p.sha256 FROM copias p
                   WHERE (p.id,p.version)=(v.id,v.version) ORDER BY p.prioridad,p.coleccion LIMIT 1) END)
-            ORDER BY v.version,v.id""", (revision,)
+            ORDER BY v.version,v.id""",
+            compatibles(revision),
         ).fetchall()
         if pares:
             with ThreadPoolExecutor(args.procesos) as grupos:

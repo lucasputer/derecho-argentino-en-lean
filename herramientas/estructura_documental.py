@@ -67,7 +67,7 @@ def lista(xs):
     return "[" + ", ".join(xs) + "]"
 
 
-def modulo(fila, caminos, texto):
+def modulo(fila, caminos, texto, *, por_bloques=None):
     if not texto.strip():
         raise ValueError("La fuente seleccionada carece de cuerpo textual.")
     posiciones = marcas(texto)
@@ -164,6 +164,13 @@ def modulo(fila, caminos, texto):
         "bytes_del_cuerpo": bytes_en[-1],
         "sha256_cuerpo": sha256(texto.encode()).hexdigest(),
     }
+    if por_bloques is None:
+        por_bloques = detalle["articulos"] > 180 or len(citas) > 220
+    if por_bloques:
+        from documento_por_bloques import modulo as generar_por_bloques
+
+        detalle["metodo_documental"] = "pruebas por bloques y comprobación conjunta en Lean"
+        return detalle, generar_por_bloques(fila, detalle, tramos, grupos, citas, articulos, citados, bytes_en)
     nombre = f"Doc{fila['id']}{fila['version'].capitalize()}"
     lineas = [
         "import ArLaw.Documento",

@@ -9,6 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from certificar_corpus import version_herramientas
+from revisiones_lean import compatibles
+from ejecucion_lean import ejecutar
 from certificar_documentos import revision_documental
 from consultar_corpus import certificados_vigentes, documentales_por_norma, extraer
 from corpus_nacional import BD, RAIZ
@@ -18,9 +20,9 @@ from generar import lean_str
 def reintentar(db, memoria):
     primaria, documental = version_herramientas(), revision_documental()
     ids = db.execute(
-        """SELECT id FROM certificados WHERE estado='revisar_prueba' AND huella_herramientas=?
-        UNION SELECT id FROM pruebas_documentales WHERE estado='revisar' AND huella_modelo=?""",
-        (primaria, documental),
+        """SELECT id FROM certificados WHERE estado='revisar_prueba' AND huella_herramientas IN (?,?)
+        UNION SELECT id FROM pruebas_documentales WHERE estado='revisar' AND huella_modelo IN (?,?)""",
+        (*compatibles(primaria), *compatibles(documental)),
     ).fetchall()
     for (id_,) in ids:
         for es_documento, registros in [
@@ -44,12 +46,10 @@ def reintentar(db, memoria):
                         nombre = f"Gen.Doc{id_}{r['version'].capitalize()}"
                         modulo += f"\n#eval ArLaw.Documento.comprobarFuente {lean_str(str(fuente))} {detalle['bytes_del_cuerpo']} {nombre}.tramos {nombre}.citas\n"
                     try:
-                        p = subprocess.run(
+                        p = ejecutar(
                             ["lake", "env", "lean", "--stdin", "-j1", "-s65536", f"-M{memoria}"],
                             input=modulo + '\n#eval IO.println "VERIFICACION_TERMINADA"\n',
-                            text=True,
                             cwd=RAIZ,
-                            capture_output=True,
                             timeout=1500,
                         )
                     except subprocess.TimeoutExpired:

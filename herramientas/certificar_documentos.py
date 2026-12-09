@@ -14,6 +14,9 @@ from tempfile import TemporaryDirectory
 import analizar_normas
 import estructura_documental as estructura
 import generar
+import ejecucion_lean
+import documento_por_bloques
+from revisiones_lean import compatibles
 from certificar_corpus import version_herramientas
 from corpus_nacional import BD, RAIZ
 
@@ -29,7 +32,7 @@ SELECT n.id,n.tipo,n.numero,n.fecha,v.version,v.estado,c.huella_texto,p.formato,
 FROM certificados c JOIN versiones v USING(id,version) JOIN normas n USING(id)
 LEFT JOIN copias p ON p.rowid=(SELECT s.rowid FROM copias s WHERE v.estado='copia_fechada'
     AND (s.id,s.version)=(v.id,v.version) ORDER BY s.prioridad,s.coleccion LIMIT 1)
-WHERE c.id=? AND c.version=? AND c.estado='revisar_estructura' AND c.huella_herramientas IN (?,?)
+WHERE c.id=? AND c.version=? AND c.estado='revisar_estructura' AND c.huella_herramientas IN (?,?,?)
   AND c.huella_texto=CASE WHEN v.estado='recuperado' THEN v.sha256 ELSE p.sha256 END
 """
 
@@ -41,7 +44,13 @@ EXTRACTOR_ANTERIOR = "b4da61b4657038b1ea7d9c3befec9334acb9d156d63bdc4e5ce241e1f7
 
 def revision_documental():
     h = sha256(version_herramientas().encode())
-    for p in (Path(__file__), Path(estructura.__file__), RAIZ / "ArLaw/Documento.lean"):
+    for p in (
+        Path(__file__),
+        Path(estructura.__file__),
+        Path(documento_por_bloques.__file__),
+        RAIZ / "ArLaw/Documento.lean",
+        RAIZ / "ArLaw/DocumentoPorBloques.lean",
+    ):
         h.update(p.read_bytes())
     return h.hexdigest()
 
@@ -49,16 +58,14 @@ def revision_documental():
 def verificar(lote):
     if not lote:
         return
-    prefijo = "import ArLaw.Documento\nimport ArLaw.Index\n"
+    prefijo = "import ArLaw.DocumentoPorBloques\nimport ArLaw.Index\n"
     try:
-        entrada = prefijo + "\n".join(r[2].removeprefix(prefijo) + r[3] for r in lote)
+        entrada = prefijo + "\n".join(r[2].split("import ArLaw.Index\n", 1)[1] + r[3] for r in lote)
         # Un límite por proceso permite aislar un documento grande sin agotar la memoria del equipo.
-        salida = subprocess.run(
+        salida = ejecucion_lean.ejecutar(
             ["lake", "env", "lean", "--stdin", "-M", "1600", "-j", "1", "-s", "65536"],
             cwd=RAIZ,
             input=entrada + '\n#eval IO.println "VERIFICACION_TERMINADA"\n',
-            text=True,
-            capture_output=True,
             timeout=300 if len(lote) > 1 else 600,
         )
         error = (
@@ -87,7 +94,7 @@ def procesar(claves, caminos, modelo, revision):
     try:
         lote = []
         for id_, v in claves:
-            r = db.execute(SELECCION, (id_, v, modelo, EXTRACTOR_ANTERIOR)).fetchone()
+            r = db.execute(SELECCION, (id_, v, *compatibles(modelo), EXTRACTOR_ANTERIOR)).fetchone()
             if r:
                 try:
                     cuerpo = estructura.cuerpo(r)
@@ -99,7 +106,13 @@ def procesar(claves, caminos, modelo, revision):
                     lote.append([r, detalle, modulo, lectura])
                 except ValueError as e:
                     lote.append([r, {}, None, "", str(e)])
-        verificar([x for x in lote if x[2]])
+        pequenos = []
+        for r in lote:
+            if r[2] and len(r[2]) > 30000:
+                verificar([r])
+            elif r[2]:
+                pequenos.append(r)
+        verificar(pequenos)
         with db:
             for r, detalle, modulo, _, error in lote:
                 if error:
@@ -129,7 +142,7 @@ def main():
     args = cli.parse_args()
     if args.procesos < 1 or (args.limite is not None and args.limite < 1):
         cli.error("La cantidad debe ser positiva.")
-    subprocess.run(["lake", "build", "ArLaw.Documento", "ArLaw.Index"], cwd=RAIZ, check=True)
+    subprocess.run(["lake", "build", "ArLaw.DocumentoPorBloques", "ArLaw.Index"], cwd=RAIZ, check=True)
     modelo = version_herramientas()
     revision = revision_documental()
     db = sqlite3.connect(BD, timeout=90)
@@ -142,11 +155,11 @@ def main():
         pares = db.execute(
             """SELECT c.id,c.version FROM certificados c
         LEFT JOIN pruebas_documentales p USING(id,version)
-        WHERE c.estado='revisar_estructura' AND c.huella_herramientas IN (?,?)
-          AND (p.id IS NULL OR p.huella_texto!=c.huella_texto OR p.huella_modelo!=?)
-        ORDER BY (json_extract(c.detalle,'$.articulos_detectados')>150),
+        WHERE c.estado='revisar_estructura' AND c.huella_herramientas IN (?,?,?)
+          AND (p.id IS NULL OR p.huella_texto!=c.huella_texto OR (p.huella_modelo NOT IN (?,?) OR (p.estado='revisar' AND p.huella_modelo!=?)))
+        ORDER BY c.version, (json_extract(c.detalle,'$.articulos_detectados')>150),
                     (c.id*137)%1009, c.id,c.version LIMIT ?""",
-            (modelo, EXTRACTOR_ANTERIOR, revision, args.limite or -1),
+            (*compatibles(modelo), EXTRACTOR_ANTERIOR, *compatibles(revision), revision, args.limite or -1),
         ).fetchall()
         if pares:
             print(f"Versiones a comprobar: {len(pares)}.", flush=True)

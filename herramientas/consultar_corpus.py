@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from certificar_corpus import version_herramientas
+from revisiones_lean import compatibles
 from certificar_documentos import revision_documental
 from corpus_nacional import BASE, BD, VERSIONES, cobertura, ruta_oficial
 from cotejar_copias import texto_oficial
@@ -20,7 +21,7 @@ from estructura_documental import cuerpo
 DOCUMENTALES = """
   FROM pruebas_documentales p JOIN certificados c USING(id,version,huella_texto)
   JOIN versiones v USING(id,version)
-  WHERE p.huella_modelo=? AND c.huella_herramientas=? AND c.estado='revisar_estructura'
+  WHERE p.huella_modelo IN (?,?) AND c.huella_herramientas IN (?,?) AND c.estado='revisar_estructura'
     AND c.huella_texto=CASE WHEN v.estado='recuperado' THEN v.sha256
         WHEN v.estado='copia_fechada' THEN (SELECT s.sha256 FROM copias s
         WHERE (s.id,s.version)=(v.id,v.version) ORDER BY s.prioridad,s.coleccion LIMIT 1) END
@@ -39,7 +40,7 @@ def documentales_por_norma(db, id_):
         return []
     return db.execute(
         "SELECT p.* " + DOCUMENTALES + " AND p.id=? ORDER BY p.version",
-        (revision_documental(), version_herramientas(), id_),
+        (*compatibles(revision_documental()), *compatibles(version_herramientas()), id_),
     )
 
 
@@ -65,11 +66,11 @@ def informe(db):
         """
         SELECT cert.version,cert.estado,COUNT(*) AS cantidad FROM certificados cert JOIN versiones v
         ON (v.id,v.version)=(cert.id,cert.version)
-        WHERE cert.huella_herramientas=? AND cert.huella_texto=CASE WHEN v.estado='recuperado'
+        WHERE cert.huella_herramientas IN (?,?) AND cert.huella_texto=CASE WHEN v.estado='recuperado'
             THEN v.sha256 WHEN v.estado='copia_fechada' THEN (
               SELECT c.sha256 FROM copias c WHERE (c.id,c.version)=(v.id,v.version)
               ORDER BY c.prioridad,c.coleccion LIMIT 1) END GROUP BY cert.version,cert.estado""",
-        (version_herramientas(),),
+        compatibles(version_herramientas()),
     )
     for e in etapas.values():
         e["lean"] = {}
@@ -82,7 +83,7 @@ def informe(db):
             "SELECT p.version,CASE WHEN p.estado='verificado' THEN json_extract(p.detalle,'$.alcance') ELSE 'revisar_prueba' END,COUNT(*) "
             + DOCUMENTALES
             + " GROUP BY 1,2",
-            (revision_documental(), version_herramientas()),
+            (*compatibles(revision_documental()), *compatibles(version_herramientas())),
         ):
             etapas[v]["lean_documental"][alcance] = n
     for e in etapas.values():
@@ -144,11 +145,11 @@ def certificados_vigentes(db, id_):
     return db.execute(
         """
         SELECT cert.* FROM certificados cert JOIN versiones v ON (v.id,v.version)=(cert.id,cert.version)
-        WHERE v.id=? AND cert.huella_herramientas=? AND cert.huella_texto=CASE
+        WHERE v.id=? AND cert.huella_herramientas IN (?,?) AND cert.huella_texto=CASE
         WHEN v.estado='recuperado' THEN v.sha256 WHEN v.estado='copia_fechada' THEN (
           SELECT c.sha256 FROM copias c WHERE (c.id,c.version)=(v.id,v.version)
           ORDER BY c.prioridad,c.coleccion LIMIT 1) END ORDER BY v.version""",
-        (id_, version_herramientas()),
+        (id_, *compatibles(version_herramientas())),
     )
 
 
@@ -185,6 +186,7 @@ def ficha(db, id_):
                 version=r["version"],
                 estado=r["estado"],
                 huella_texto=r["huella_texto"],
+                huella_modelo=r["huella_modelo"],
                 **json.loads(r["detalle"]),
             )
             for r in documentales_por_norma(db, id_)
@@ -261,7 +263,7 @@ def exportar_versiones(db, salida, solo_pendientes=False):
     # Cada versión aparece una sola vez, incluso si se conservan varias copias.
     doc = tiene_documentales(db)
     tabla = (
-        "LEFT JOIN pruebas_documentales p ON (p.id,p.version,p.huella_texto)=(v.id,v.version,v.huella) AND p.huella_modelo=?"
+        "LEFT JOIN pruebas_documentales p ON (p.id,p.version,p.huella_texto)=(v.id,v.version,v.huella) AND p.huella_modelo IN (?,?)"
         if doc
         else ""
     )
@@ -286,12 +288,14 @@ def exportar_versiones(db, salida, solo_pendientes=False):
             CASE WHEN c.estado='revisar_estructura' THEN json_extract({detalle_doc},'$.alcance') END AS alcance_documental,
             COALESCE(json_extract(c.detalle,'$.diagnostico_lean'),json_extract({detalle_doc},'$.diagnostico')) AS diagnostico
           FROM elegidas v JOIN normas n USING(id) LEFT JOIN certificados c
-          ON (c.id,c.version,c.huella_texto)=(v.id,v.version,v.huella) AND c.huella_herramientas=?
+          ON (c.id,c.version,c.huella_texto)=(v.id,v.version,v.huella) AND c.huella_herramientas IN (?,?)
           {tabla}
         ) SELECT * FROM filas
         {"WHERE comprobacion NOT IN ('articulado verificado','documento verificado')" if solo_pendientes else ""}
         ORDER BY id_infoleg,version""",
-        (version_herramientas(), revision_documental()) if doc else (version_herramientas(),),
+        (*compatibles(version_herramientas()), *compatibles(revision_documental()))
+        if doc
+        else compatibles(version_herramientas()),
     )
     escritor = csv.writer(salida, lineterminator="\n")
     escritor.writerow([d[0] for d in consulta.description])
