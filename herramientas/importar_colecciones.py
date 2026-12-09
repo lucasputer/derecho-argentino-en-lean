@@ -260,6 +260,12 @@ def investigadores(carpeta, enlaces):
                 )
 
 
+def id_de_ficha(ruta):
+    # Algunos números de disposición incluyen una barra, tal como en el catálogo oficial.
+    m = re.fullmatch(r"/normativa/nacional/(?:[^/?#]+(?:/\d+[^/?#]*)*-)?(\d+)/?", ruta)
+    return int(m[1]) if m else None
+
+
 def boletin(carpeta, versiones, solo_adicionales=False):
     from identificar_reformas import cargar_relaciones, evidencia
 
@@ -267,6 +273,11 @@ def boletin(carpeta, versiones, solo_adicionales=False):
     with obtener(carpeta, "boletin.jsonl").open(encoding="utf-8") as f:
         for linea in f:
             r = json.loads(linea)
+            ruta = r.get("url", "")
+            id_ = id_de_ficha(ruta)
+            disponibles = versiones.get(id_)
+            if not disponibles:
+                continue
             s = (r.get("full_text") or "").strip()
             if s == (r.get("summary") or "").strip():
                 continue
@@ -274,14 +285,6 @@ def boletin(carpeta, versiones, solo_adicionales=False):
             if articulado and solo_adicionales:
                 continue
             if not articulado and (len(s) < 100 or not OTRO_TEXTO.search(s)):
-                continue
-            ruta = r.get("url", "")
-            m = re.fullmatch(r"/normativa/nacional/(?:[^/?#]+-)?(\d+)/?", ruta)
-            if not m:
-                continue
-            id_ = int(m[1])
-            disponibles = versiones.get(id_)
-            if not disponibles:
                 continue
             version = next(iter(disponibles)) if len(disponibles) == 1 else "indeterminada"
             atribucion = "inferida del único enlace del catálogo"
@@ -307,16 +310,24 @@ def boletin(carpeta, versiones, solo_adicionales=False):
             )
 
 
+def guardar_lote(db, grupo):
+    # Algunas fichas se repiten en el JSONL. El registro con articulado
+    # conserva su lugar aunque después aparezca una publicación más breve.
+    con_articulado = [r for r in grupo if r[7] != "publicación con fórmula normativa"]
+    adicionales = [r for r in grupo if r[7] == "publicación con fórmula normativa"]
+    with db:
+        db.executemany("INSERT OR REPLACE INTO copias VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", con_articulado)
+        db.executemany("INSERT OR IGNORE INTO copias VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", adicionales)
+
+
 def importar(db, registros):
     grupo = []
     for r in registros:
         grupo.append(r)
         if len(grupo) == 250:
-            with db:
-                db.executemany("INSERT OR REPLACE INTO copias VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", grupo)
+            guardar_lote(db, grupo)
             grupo.clear()
-    with db:
-        db.executemany("INSERT OR REPLACE INTO copias VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", grupo)
+    guardar_lote(db, grupo)
 
 
 def main():

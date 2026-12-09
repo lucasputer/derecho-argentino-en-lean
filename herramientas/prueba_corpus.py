@@ -11,7 +11,7 @@ from cotejar_copias import cotejar, texto_oficial
 from identificar_reformas import evidencia
 from importar_archivo_web import identificar
 from importar_bcra import coincide_encabezado
-from importar_colecciones import ESQUEMA, fila
+from importar_colecciones import ESQUEMA, fila, guardar_lote, id_de_ficha
 from importar_veredicta import procesar_pagina
 
 
@@ -123,6 +123,30 @@ class CorpusNacional(unittest.TestCase):
         nacional.activar_copias(self.db, "original")
         self.assertEqual(nacional.cobertura(self.db)["original"], {"copia_fechada": 1})
 
+    def test_disposicion_con_barra_en_su_numero(self):
+        self.assertEqual(id_de_ficha("/normativa/nacional/disposición-400/081-2001-143252"), 143252)
+        self.assertIsNone(id_de_ficha("/normativa/nacional/disposición-400/081-2001-143252/texto"))
+
+    def test_una_segunda_ficha_breve_conserva_el_articulado(self):
+        self.copia("original", "Artículo 1. Documento completo.", "Boletín recopilado")
+        adicional = fila(
+            1,
+            "original",
+            "Boletín recopilado",
+            "edición",
+            "2026-06-03",
+            "edición",
+            "enlace único",
+            "publicación con fórmula normativa",
+            "",
+            "1",
+            "Comuníquese.",
+            50,
+        )
+        guardar_lote(self.db, [adicional])
+        original = self.db.execute("SELECT formato FROM copias WHERE id=1").fetchone()[0]
+        self.assertEqual(original, "texto")
+
     def test_identidad_del_emisor(self):
         texto = 'BANCO CENTRAL DE LA REPÚBLICA ARGENTINA\n COMUNICACIÓN "A" 2820 16/12/98\nTexto'
         self.assertTrue(coincide_encabezado(texto, "A", "2820", "1998-12-16"))
@@ -144,14 +168,16 @@ class CorpusNacional(unittest.TestCase):
         }
         cabecera = '<title>Norma: texto actualizado</title><script type="application/ld+json">'
         datos = (
-            cabecera + json.dumps({"@graph": [identidad]}) + "</script>"
+            cabecera
+            + json.dumps({"@graph": [identidad, {"@type": "Legislation", "url": url + "-referencia"}]})
+            + "</script>"
             '<article class="lx-art" data-n="anexo-i-1" id="art-anexo-i-1">'
             '<div class="lx-body"><p>Apruébase el texto.</p></div></article>'
         ).encode()
         clave = ("ley", "123", "1990-01-01")
-        registro = procesar_pagina(datos, url, {clave: [1]}, {1})
+        registro = procesar_pagina(datos, url, {clave: [(1, "Congreso")]}, {1})
         self.assertIn("ANEXO I\n\nArtículo 1.", gzip.decompress(registro[11]).decode())
-        self.assertIsNone(procesar_pagina(datos, url, {clave: [1, 2]}, {1}))
+        self.assertIsNone(procesar_pagina(datos, url, {clave: [(1, "Congreso"), (2, "Senado")]}, {1}))
 
 
 if __name__ == "__main__":

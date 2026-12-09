@@ -250,6 +250,20 @@ def postergar(db, segundos):
         )
 
 
+def guardar_avance(db, forzar=False):
+    from consultar_corpus import informe
+
+    destino = CARPETA / "avance.json"
+    if not forzar and destino.exists() and time.time() - destino.stat().st_mtime < 300:
+        return
+    with db:
+        db.execute("BEGIN")
+        datos = informe(db)
+    temporal = destino.with_suffix(".temporal")
+    temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporal.replace(destino)
+
+
 def ejecutar(db):
     turno(db, 10)
     estado, contenido, demora = descargar(BASE + "/robots.txt")
@@ -269,6 +283,7 @@ def ejecutar(db):
         with db:
             db.execute("INSERT OR REPLACE INTO configuracion VALUES('etapa',?)", (version,))
         activar_copias(db, version)
+        guardar_avance(db, forzar=True)
         while True:
             fila = db.execute(
                 """
@@ -326,9 +341,11 @@ def ejecutar(db):
             else:
                 cotejar(db, id_)
                 print(f"{version} {id_}: {estado}", flush=True)
+            guardar_avance(db)
         print(json.dumps(cobertura(db), ensure_ascii=False), flush=True)
     with db:
         db.execute("INSERT OR REPLACE INTO configuracion VALUES('etapa','terminada')")
+    guardar_avance(db, forzar=True)
 
 
 def main():

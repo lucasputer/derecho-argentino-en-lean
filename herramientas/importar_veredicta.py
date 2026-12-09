@@ -92,12 +92,15 @@ def procesar_pagina(datos, url, por_fecha, buscados):
     p.feed(datos.decode())
     p.close()
     normas = [
-        r for s in p.metadatos for r in json.loads(s).get("@graph", []) if r.get("@type") == "Legislation"
+        r
+        for s in p.metadatos
+        for r in json.loads(s).get("@graph", [])
+        if r.get("@type") == "Legislation" and r.get("url") == url
     ]
     if len(normas) != 1 or not p.articulos or "texto actualizado" not in "".join(p.encabezado).lower():
         return
     n = normas[0]
-    if n.get("url") != url or n.get("legislationJurisdiction", {}).get("name") != "Argentina":
+    if n.get("legislationJurisdiction", {}).get("name") != "Argentina":
         return
     m = IDENTIFICADOR.fullmatch(tipo_clave(n["legislationIdentifier"]))
     if not m or clave(m[1]) != clave(n["legislationType"]):
@@ -105,9 +108,15 @@ def procesar_pagina(datos, url, por_fecha, buscados):
     fecha = n["legislationDate"]
     if m[3] and m[3] != fecha[:4]:
         return
-    ids = por_fecha.get((clave(m[1]), m[2].replace(".", ""), fecha), ())
-    if len(ids) != 1 or ids[0] not in buscados:
+    candidatos = por_fecha.get((clave(m[1]), m[2].replace(".", ""), fecha), ())
+    atribucion = "tipo, número y fecha de sanción únicos en InfoLEG"
+    if len(candidatos) > 1:
+        organismo = tipo_clave(n.get("legislationPassedBy", {}).get("name", "")).strip()
+        candidatos = [(i, org) for i, org in candidatos if organismo and tipo_clave(org).strip() == organismo]
+        atribucion = "tipo, número, fecha de sanción y organismo emisor únicos en InfoLEG"
+    if len(candidatos) != 1 or candidatos[0][0] not in buscados:
         return
+    id_ = candidatos[0][0]
     revision = n.get("legislationDateVersion")
     if not revision or date.fromisoformat(revision) < date.fromisoformat(fecha):
         return
@@ -129,13 +138,13 @@ def procesar_pagina(datos, url, por_fecha, buscados):
         bloques.extend(lineas[1:])
     huella = sha256(datos).hexdigest()
     return fila(
-        ids[0],
+        id_,
         "actualizado",
         "Veredicta",
         huella,
         revision,
         "versión declarada por el editor",
-        "tipo, número y fecha de sanción únicos en InfoLEG; edición publicada como actualizada",
+        atribucion + ". Edición publicada como actualizada.",
         "articulado de edición digital",
         url,
         url,
@@ -162,7 +171,7 @@ def main():
     for r in db.execute("""SELECT n.*,v.estado FROM normas n LEFT JOIN versiones v ON n.id=v.id
                            AND v.version='actualizado'"""):
         tipo, numero, fecha = clave(r["tipo"]), r["numero"], r["fecha"]
-        por_fecha[tipo, numero, fecha].append(r["id"])
+        por_fecha[tipo, numero, fecha].append((r["id"], r["organismo"]))
         if r["estado"] in ("pendiente", "reintentar", "revisar", "solo_enlace"):
             buscados.add(r["id"])
             por_serie.add((tipo, numero, None if tipo == "ley" else fecha[:4]))

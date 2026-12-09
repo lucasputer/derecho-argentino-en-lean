@@ -78,6 +78,11 @@ def informe(db):
           SELECT cotejo AS resultado,COUNT(*) AS comparaciones FROM estado_copias
           WHERE cotejo!='sin cotejar' GROUP BY cotejo""")
         ],
+        "boletin_originales_con_articulado": dict(
+            db.execute("""
+            SELECT cotejo, COUNT(*) FROM estado_copias WHERE coleccion='Boletín recopilado'
+              AND version='original' AND formato='texto sin estructura HTML' GROUP BY cotejo""")
+        ),
         "copias_sin_cotejo": db.execute(
             "SELECT COUNT(*) FROM estado_copias WHERE cotejo='sin cotejar'"
         ).fetchone()[0],
