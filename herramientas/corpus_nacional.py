@@ -329,7 +329,13 @@ def ejecutar(db):
             except (OSError, ValueError) as e:
                 intentos += 1
                 transitorio = codigo in (0, 408, 429) or codigo >= 500
-                estado = "reintentar" if transitorio and intentos < 5 else "revisar"
+                # Las rutas con el número de la norma pueden llevar a una ficha,
+                # en especial cuando el número contiene una barra. La próxima
+                # consulta usa el identificador numérico y vuelve a verificar la versión.
+                probar_canonica = url != BASE + ruta_oficial(id_, version) and intentos == 1 and (
+                    isinstance(e, ValueError) or codigo in (301, 302, 404, 410)
+                )
+                estado = "reintentar" if probar_canonica or (transitorio and intentos < 5) else "revisar"
                 espera = max(demora, min(3600, 30 * 2 ** min(intentos, 7)))
                 with db:
                     db.execute(
