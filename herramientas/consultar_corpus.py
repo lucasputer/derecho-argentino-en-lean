@@ -249,7 +249,7 @@ def exportar_cotejos(db, salida):
         FROM cotejos t JOIN normas n ON n.id=t.id
         JOIN copias c ON (c.id,c.version,c.coleccion,c.sha256)=(t.id,t.version_copia,t.coleccion,t.archivo_copia)
         JOIN versiones v ON (v.id,v.version,v.sha256)=(t.id,t.version_oficial,t.archivo_oficial)
-        WHERE v.estado='recuperado' ORDER BY n.id,c.version,c.coleccion,t.version_oficial""")
+        WHERE v.estado='recuperado' OR t.resultado='sin texto comparable' ORDER BY n.id,c.version,c.coleccion,t.version_oficial""")
     salida_csv = csv.writer(salida, lineterminator="\n")
     salida_csv.writerow([d[0] for d in consulta.description] + ["url_oficial"])
     for r in consulta:

@@ -162,6 +162,14 @@ class CorpusNacional(unittest.TestCase):
             "difiere",
         )
 
+    def test_copia_con_pagina_oficial_que_solo_deriva_al_emisor(self):
+        self.copia("original", "Texto completo del emisor.")
+        nacional.guardar(self.db, 1, "original", self.oficial("original",
+                         "Enlace autorizado por la entidad citada. Ver PDF."), "2026-12-09")
+        cotejar(self.db)
+        cotejo, fecha = self.db.execute("SELECT cotejo,consulta_oficial FROM estado_copias").fetchone()
+        self.assertEqual((cotejo, fecha), ("sin texto comparable", "2026-12-09"))
+
     def test_antecedentes_y_cuadros_entran_en_el_cotejo(self):
         texto = self.oficial(
             "actualizado",

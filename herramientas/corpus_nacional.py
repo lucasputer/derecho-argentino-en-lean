@@ -79,11 +79,11 @@ def abrir():
         CREATE INDEX IF NOT EXISTS por_etapa ON versiones(version,estado,reintentar,id);
     """)
     from certificar_corpus import ESQUEMA as esquema_certificados
-    from cotejar_copias import ESQUEMA as esquema_cotejos
+    from cotejar_copias import preparar_esquema as preparar_cotejos
     from importar_colecciones import ESQUEMA as esquema_copias
 
     db.executescript(esquema_copias)
-    db.executescript(esquema_cotejos)
+    preparar_cotejos(db)
     db.execute(esquema_certificados)
     return db
 

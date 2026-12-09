@@ -67,7 +67,7 @@ def texto_copia(texto, formato):
     return normalizar(texto)
 
 
-METODO = "cuerpo-visible-nfc-espacios-v1"
+METODO = "cuerpo-visible-nfc-espacios-v2"
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS cotejos (
     id INTEGER NOT NULL, version_copia TEXT NOT NULL, coleccion TEXT NOT NULL,
@@ -76,28 +76,40 @@ CREATE TABLE IF NOT EXISTS cotejos (
     texto_oficial TEXT NOT NULL, texto_copia TEXT NOT NULL, resultado TEXT NOT NULL,
     PRIMARY KEY(id,version_copia,coleccion,version_oficial)
 );
-CREATE VIEW IF NOT EXISTS estado_copias AS
+"""
+VISTA = """CREATE VIEW IF NOT EXISTS estado_copias AS
 SELECT c.id,c.version,c.coleccion,c.edicion,c.fecha,c.tipo_fecha,c.atribucion,c.formato,c.fuente,
        c.ubicacion,c.sha256,t.version_oficial,t.consulta_oficial,t.metodo,
        COALESCE(t.resultado,'sin cotejar') AS cotejo
 FROM copias c LEFT JOIN (
     SELECT t.* FROM cotejos t JOIN versiones v ON (v.id,v.version)=(t.id,t.version_oficial)
-    WHERE v.sha256=t.archivo_oficial AND v.estado='recuperado'
+    WHERE v.sha256=t.archivo_oficial AND (v.estado='recuperado' OR t.resultado='sin texto comparable')
 ) t ON (c.id,c.version,c.coleccion,c.sha256)=(t.id,t.version_copia,t.coleccion,t.archivo_copia);
 """
 
 
-def cotejar(db, id_norma=None):
+def preparar_esquema(db):
     db.executescript(ESQUEMA)
+    previa = db.execute("SELECT sql FROM sqlite_master WHERE type='view' AND name='estado_copias'").fetchone()
+    if previa and "t.resultado='sin texto comparable'" in previa[0]:
+        return
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DROP VIEW IF EXISTS estado_copias")
+        db.execute(VISTA)
+
+
+def cotejar(db, id_norma=None):
+    preparar_esquema(db)
     filtro = "AND v.id=?" if id_norma is not None else ""
     parametros = (METODO, id_norma) if filtro else (METODO,)
     filas = db.execute(
         f"""
-      SELECT v.id,v.version,v.consulta,v.sha256 AS oficial,v.html_gz,c.version AS version_copia,
+      SELECT v.id,v.version,v.consulta,v.sha256 AS oficial,v.html_gz,v.estado AS estado_pagina,c.version AS version_copia,
              c.coleccion,c.sha256 AS copia,c.texto_gz,c.formato
       FROM versiones v JOIN copias c ON c.id=v.id AND c.version IN (v.version,'indeterminada')
       LEFT JOIN cotejos t ON (t.id,t.version_oficial,t.version_copia,t.coleccion)=(v.id,v.version,c.version,c.coleccion)
-      WHERE v.estado='recuperado' AND (t.metodo IS NOT ? OR t.archivo_oficial IS NOT v.sha256
+      WHERE v.html_gz IS NOT NULL AND v.sha256 IS NOT NULL AND (t.metodo IS NOT ? OR t.archivo_oficial IS NOT v.sha256
             OR t.archivo_copia IS NOT c.sha256 OR t.consulta_oficial IS NOT v.consulta)
       {filtro} ORDER BY v.id,v.version""",
         parametros,
@@ -106,7 +118,7 @@ def cotejar(db, id_norma=None):
     lote = []
     for r in filas:
         if (r["id"], r["version"]) != ultimo:
-            oficial = texto_oficial(gzip.decompress(r["html_gz"]).decode())
+            oficial = texto_oficial(gzip.decompress(r["html_gz"]).decode()) if r["estado_pagina"] == "recuperado" else ""
             ho = sha256(oficial.encode()).hexdigest()
             ultimo = r["id"], r["version"]
         copia = texto_copia(gzip.decompress(r["texto_gz"]).decode(), r["formato"])
