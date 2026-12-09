@@ -1,0 +1,8 @@
+modulo,codigo,tipo,origen,destino,estado_del_destino
+CodigoPenal,LEY-11179,articulo_ausente,cuerpo:144 quinto,cuerpo:144 tercero,ausente
+CodigoPenal,LEY-11179,remision_a_articulo_sin_vigencia,cuerpo:23,cuerpo:213 ter,derogado
+CodigoPenal,LEY-11179,remision_a_articulo_sin_vigencia,cuerpo:23,cuerpo:213 quater,derogado
+LCT,LEY-20744,remision_a_articulo_sin_vigencia,cuerpo:191,cuerpo:174,derogado
+LCT,LEY-20744,remision_a_articulo_sin_vigencia,cuerpo:191,cuerpo:175,derogado
+LCT,LEY-20744,remision_a_articulo_sin_vigencia,cuerpo:191,cuerpo:176,derogado
+LGS,LEY-19550,articulo_ausente,cuerpo:386,cuerpo:371,ausente

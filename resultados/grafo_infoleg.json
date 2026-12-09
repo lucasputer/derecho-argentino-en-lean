@@ -1,0 +1,91 @@
+{
+  "filas_del_catalogo": 431715,
+  "identificadores_distintos": 427012,
+  "identificadores_repetidos": 4523,
+  "filas_con_texto_actualizado": 8925,
+  "normas_con_texto_actualizado": 8746,
+  "normas_con_texto_actualizado_fuera_del_relevamiento": 8741,
+  "tipos_de_norma_con_identificador_repetido": {
+    "Resolución": 4432,
+    "Disposición": 89,
+    "Nota Externa": 2
+  },
+  "filas_excedentes": 4703,
+  "filas_de_modificadas": 386043,
+  "aristas_repetidas_en_modificadas": 8041,
+  "filas_de_modificatorias": 381390,
+  "aristas_repetidas_en_modificatorias": 3388,
+  "aristas_dirigidas_distintas": 378002,
+  "tablas_coinciden_al_quitar_repeticiones": true,
+  "aristas_con_extremo_ausente": 0,
+  "bucles": 0,
+  "grafo_completo_aciclico_segun_kahn": true,
+  "cantidad_de_inversiones_cronologicas": 6,
+  "inversiones_cronologicas": [
+    {
+      "modificatoria_id": 294692,
+      "modificatoria_norma": "Ley 12750",
+      "modificatoria_fecha_sancion": "1942-08-18",
+      "modificatoria_titulo": "BOLIVIA-BRASIL-PARAGUAY-URUGUAY-ENCOMIENDA POSTAL-CORREOS-FRANQUEO POSTAL",
+      "modificada_id": 295683,
+      "modificada_norma": "Ley 13205",
+      "modificada_fecha_sancion": "1948-06-23",
+      "modificada_titulo": "CORREOS-UNION POSTAL DE LAS AMERICAS Y ESPAÑA-ENVIO POSTAL-GIRO POSTAL-ENCOMIENDA POSTAL"
+    },
+    {
+      "modificatoria_id": 295462,
+      "modificatoria_norma": "Decreto/Ley 13839",
+      "modificatoria_fecha_sancion": "1946-05-15",
+      "modificatoria_titulo": "EMPLEADO DE EMPRESA PERIODISTICA-PERIODO DE PRUEBA-REMUNERACION-JORNADA DE TRABAJO-JORNADA REDUCIDA",
+      "modificada_id": 43608,
+      "modificada_norma": "Ley 12908",
+      "modificada_fecha_sancion": "1946-12-18",
+      "modificada_titulo": "RATIFICACION"
+    },
+    {
+      "modificatoria_id": 295522,
+      "modificatoria_norma": "Decreto/Ley 15943",
+      "modificatoria_fecha_sancion": "1946-06-01",
+      "modificatoria_titulo": "CAJA DE RETIROS, JUBILACIONES Y PENSIONES - CREACION",
+      "modificada_id": 20983,
+      "modificada_norma": "Decreto/Ley 333",
+      "modificada_fecha_sancion": "1958-01-14",
+      "modificada_titulo": "APROBACION DE LEY ORGANICA"
+    },
+    {
+      "modificatoria_id": 295522,
+      "modificatoria_norma": "Decreto/Ley 15943",
+      "modificatoria_fecha_sancion": "1946-06-01",
+      "modificatoria_titulo": "CAJA DE RETIROS, JUBILACIONES Y PENSIONES - CREACION",
+      "modificada_id": 119942,
+      "modificada_norma": "Ley 19803",
+      "modificada_fecha_sancion": "1972-08-24",
+      "modificada_titulo": "TRABAJADORES - LEY NRO. 18037"
+    },
+    {
+      "modificatoria_id": 295522,
+      "modificatoria_norma": "Decreto/Ley 15943",
+      "modificatoria_fecha_sancion": "1946-06-01",
+      "modificatoria_titulo": "CAJA DE RETIROS, JUBILACIONES Y PENSIONES - CREACION",
+      "modificada_id": 185360,
+      "modificada_norma": "Decreto/Ley 13128",
+      "modificada_fecha_sancion": "1957-10-22",
+      "modificada_titulo": "CARTA ORGANICA"
+    },
+    {
+      "modificatoria_id": 295721,
+      "modificatoria_norma": "Ley 13254",
+      "modificatoria_fecha_sancion": "1948-09-15",
+      "modificatoria_titulo": "TECNOLOGIA AGROPECUARIA-CENTRO NACIONAL DE INVESTIGACIONES AGROPECUARIAS",
+      "modificada_id": 245287,
+      "modificada_norma": "Ley 14184",
+      "modificada_fecha_sancion": "1952-12-21",
+      "modificada_titulo": "SU APROBACION"
+    }
+  ],
+  "subgrafo_de_las_seis_normas": {
+    "nodos": 887,
+    "aristas": 1712,
+    "inversiones_cronologicas": 0
+  }
+}

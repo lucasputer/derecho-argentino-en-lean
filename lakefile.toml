@@ -1,0 +1,9 @@
+name = "derecho-argentino"
+version = "0.1.0"
+defaultTargets = ["ArLaw", "Gen"]
+
+[[lean_lib]]
+name = "ArLaw"
+
+[[lean_lib]]
+name = "Gen"
