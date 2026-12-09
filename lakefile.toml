@@ -1,9 +1,14 @@
 name = "derecho-argentino"
 version = "0.1.0"
-defaultTargets = ["ArLaw", "Gen"]
+defaultTargets = ["ArLaw", "Gen", "VerificacionNacional"]
 
 [[lean_lib]]
 name = "ArLaw"
 
 [[lean_lib]]
 name = "Gen"
+
+[[lean_lib]]
+name = "VerificacionNacional"
+srcDir = "herramientas"
+roots = ["verificar_grafo_nacional"]
