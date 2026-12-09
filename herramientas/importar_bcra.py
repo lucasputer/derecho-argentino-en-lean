@@ -236,6 +236,9 @@ def main():
     cli.add_argument(
         "--ocr", metavar="IDIOMA", help="Transcribe páginas escaneadas con Tesseract, por ejemplo spa."
     )
+    cli.add_argument(
+        "--indices", action="store_true", help="Completa las series ausentes con los índices del emisor."
+    )
     args = cli.parse_args()
     if args.ocr and not all(shutil.which(x) for x in ("tesseract", "pdftoppm")):
         cli.error("Para transcribir las imágenes hacen falta tesseract y pdftoppm.")
@@ -259,6 +262,15 @@ def main():
         WHERE v.version='original' AND v.estado!='recuperado' AND n.organismo LIKE '%BANCO CENTRAL%'
         AND NOT EXISTS(SELECT 1 FROM copias c WHERE (c.id,c.version)=(v.id,v.version))""")
     }
+    indices = {}
+    if args.indices and pendientes:
+        from indices_bcra import leer
+
+        candidatas = db.execute("""SELECT MIN(id), numero, fecha FROM normas
+            WHERE tipo='Comunicación' AND organismo LIKE '%BANCO CENTRAL%'
+            GROUP BY numero,fecha HAVING COUNT(*)=1""")
+        unicas = {(numero, fecha) for id_, numero, fecha in candidatas if id_ in pendientes}
+        indices = {k: v for k, v in leer({f for _, f in unicas}, reglas).items() if k in unicas}
     with CATALOGO.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             id_ = int(r["id_norma"])
@@ -271,7 +283,8 @@ def main():
             enlace = serie_enlazada(gzip.decompress(html).decode(), numero) if html else None
             if not enlace and (args.solo_enlaces or r["tipo_norma"] != "Comunicación"):
                 continue
-            serie = enlace or serie
+            indice = indices.get((numero, r["fecha_sancion"])) if not serie and not enlace else None
+            serie = enlace or serie or (indice[0] if indice else None)
             if serie not in ("A", "B", "C"):
                 continue
             while True:
@@ -288,6 +301,9 @@ def main():
                     registro = None
                     break
             if registro:
+                if indice:
+                    registro = list(registro)
+                    registro[6] += f". Serie omitida en InfoLEG. Número y fecha únicos en el índice del BCRA {indice[1]}, SHA-256 {indice[2]}."
                 if enlace and (r["clase_norma"] not in ("", enlace) or r["tipo_norma"] != "Comunicación"):
                     registro = list(registro)
                     registro[6] += (

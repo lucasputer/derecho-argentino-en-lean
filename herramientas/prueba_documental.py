@@ -14,6 +14,7 @@ from importar_boletin_ots import avisos
 from importar_boletines_historicos import avisos as avisos_archivados
 from datetime import date
 from importar_mercosur import original
+from indices_bcra import claves as claves_del_indice, indices_para
 from recuperar_originales_historicos import atribuir
 from certificar_corpus import comprobar
 from importar_archivo_web import identificar
@@ -78,6 +79,13 @@ class PruebaDocumental(unittest.TestCase):
         self.assertEqual(detalle["alcance"], "texto_continuo")
         self.assertEqual(detalle["articulos"], 0)
         self.assertEqual(detalle["citas_externas_con_ventana"], 1)
+
+    def test_indice_bancario_respeta_el_ano_y_la_pagina_de_emision(self):
+        s = 'B10870 22.10.14 Referencia\fA 5570 3.11.2014 Otra referencia\nB9999 03.11.2015 Otro año'
+        self.assertEqual(list(claves_del_indice(s, 2014)), [
+            (("10870", "2014-10-22"), ("B", 1)), (("5570", "2014-11-03"), ("A", 2))])
+        html = '<a href="/archivos/Pdfs/Indices2014.pdf">2014</a><option value="/archivos/Pdfs/ind0126.pdf">'
+        self.assertEqual(len(list(indices_para(html, {"2014-10-22"}))), 1)
 
     def test_cabecera_espaciada_del_banco_central(self):
         s = 'C O M U N I C A C I O N    " B "  6137      I 01/04/97\n A LAS ENTIDADES'
