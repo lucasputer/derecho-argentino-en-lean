@@ -231,6 +231,9 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--esperar-actualizados", action="store_true")
     cli.add_argument(
+        "--solo-enlaces", action="store_true", help="Revisa los PDF ya enlazados por la página de InfoLEG."
+    )
+    cli.add_argument(
         "--ocr", metavar="IDIOMA", help="Transcribe páginas escaneadas con Tesseract, por ejemplo spa."
     )
     args = cli.parse_args()
@@ -266,7 +269,7 @@ def main():
                 "SELECT html_gz FROM versiones WHERE id=? AND version='original'", (id_,)
             ).fetchone()[0]
             enlace = serie_enlazada(gzip.decompress(html).decode(), numero) if html else None
-            if r["tipo_norma"] != "Comunicación" and not enlace:
+            if not enlace and (args.solo_enlaces or r["tipo_norma"] != "Comunicación"):
                 continue
             serie = enlace or serie
             if serie not in ("A", "B", "C"):
