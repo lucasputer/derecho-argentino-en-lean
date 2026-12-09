@@ -1,10 +1,72 @@
 # Derecho argentino en Lean 4
 
-Este proyecto permite seguir una remisión desde el artículo que la formula hasta el artículo o la norma que cita. Releva seis normas nacionales y usa el catálogo oficial de InfoLEG para identificar leyes, decretos y decretos-leyes. Toma como antecedente el proyecto de derecho federal canadiense en Lean. [Proyecto canadiense](https://github.com/richardsondx/lean-canadian-law)
+Este proyecto permite seguir una remisión desde el artículo que la formula hasta el artículo o la norma que cita. La auditoría inicial cubre seis normas nacionales. La ampliación incorpora las versiones originales y actualizadas que enlaza el catálogo de InfoLEG, con procedencia y cotejo por copia. Toma como antecedente el proyecto de derecho federal canadiense en Lean. [Proyecto canadiense](https://github.com/richardsondx/lean-canadian-law)
 
 En **3.928 artículos y disposiciones**, el relevamiento identifica **nueve hallazgos**. Hay dos remisiones sin coincidencia literal, cinco a artículos derogados y dos a decretos históricos ausentes del índice. La auditoría reproduce los pasajes, identifica las normas modificatorias y enlaza las fuentes oficiales. [Leer la auditoría](resultados/auditoria.md)
 
-## Normas y resultados
+## Corpus nacional
+
+El catálogo contiene **427.012 normas nacionales**. De ellas, **190.625** tienen al menos un enlace al texto y **236.387** sólo tienen ficha en esta edición. Hay **8.746 versiones actualizadas** y **190.441 versiones originales**. Una norma puede figurar en ambos grupos. La columna «tipo» del catálogo permite distinguir las leyes de las resoluciones, los decretos y los demás actos. [Catálogo del Ministerio de Justicia](https://datos.jus.gob.ar/es_AR/dataset/base-de-datos-legislativos-infoleg) · [Recuento fechado de la ampliación](resultados/cobertura_nacional.json) · [Copias cotejadas con InfoLEG, en CSV](resultados/cotejos_con_infoleg.csv)
+
+La primera etapa busca los textos actualizados. La segunda recupera las publicaciones originales. Las colecciones masivas ya aportan originales que se pueden leer mientras se procesa la primera etapa. La descarga directa y la verificación estructural de las nuevas versiones originales se habilitan cuando se agotan las descargas y los reintentos de la primera etapa. La Constitución ya ingresó con la auditoría inicial. Los casos pendientes de revisión quedan registrados por separado. Una página que sólo deriva al PDF del emisor queda identificada como «solo_enlace» hasta recuperar el documento.
+
+| Qué querés saber | Dónde mirarlo |
+|---|---|
+| ¿De dónde salió el texto? | La ficha muestra la colección, la edición, la fecha, el significado de esa fecha, la URL y la huella SHA-256. Las distintas copias de una norma se conservan por separado. |
+| ¿Es la versión original o una actualización? | La atribución indica si hay enlace de versión, una única opción en el catálogo o una nota de reforma corroborada. En este último caso se registra el ID de la norma modificatoria. La versión «indeterminada» queda disponible para consulta y fuera de ambos totales. |
+| ¿Se cotejó con InfoLEG? | Cada copia figura como «sin cotejar», «coincide», «difiere» o «sin texto comparable». Cada cotejo identifica la versión oficial y la fecha de consulta. |
+| ¿Qué incluye el cotejo? | Se compara el cuerpo visible completo, incluidos los antecedentes y los cuadros en HTML. Se normalizan Unicode y espacios. En Markdown se retiran marcas de encabezado, enlaces y negrita. La comparación conserva palabras, números, acentos y puntuación. Una diferencia puede deberse al formato, a omisiones o a una reforma. |
+| ¿Qué pasó con los anexos? | Los anexos de la UNLu tienen URL, huella, páginas y cantidad de páginas con OCR cuando la colección informa esos datos. Puede haber anexos externos, imágenes o cuadros ausentes de una copia o de su transcripción. El cotejo del cuerpo tiene ese límite. |
+| ¿Compiló en Lean? | «Verificado» indica que Lean comprobó el módulo para el texto y la versión de las herramientas registrados. «Revisar estructura» incluye documentos sin encabezados reconocibles o con claves de artículo repetidas. «Revisar prueba» conserva el diagnóstico de Lean. |
+
+Para consultar la base local, el número que sigue al comando es el **identificador de InfoLEG**. Por ejemplo, el 25552 corresponde a la Ley de Contrato de Trabajo. La consulta de cobertura cuenta cada versión una sola vez aunque haya varias copias.
+
+```sh
+python3 herramientas/consultar_corpus.py cobertura
+python3 herramientas/consultar_corpus.py cotejos
+python3 herramientas/consultar_corpus.py inventario > data/nacional/inventario.csv
+python3 herramientas/consultar_corpus.py ficha 25552
+python3 herramientas/consultar_corpus.py texto 25552 actualizado
+python3 herramientas/consultar_corpus.py ficha 62
+python3 herramientas/consultar_corpus.py texto 62 actualizado --coleccion 'Boletín recopilado'
+```
+
+### Fuentes de las copias fechadas
+
+- El archivo **Boletín recopilado** conserva una ficha y, cuando se recuperó, el texto de la norma. Se descartan los registros cuyo texto repite el resumen. Se incorporan cuerpos con encabezado de artículo o fórmulas normativas reconocibles. Una nota editorial permite identificar una actualización cuando coinciden el tipo, el número y la fecha de publicación de la modificatoria con una relación posterior registrada por InfoLEG. [Colección del 3 de junio de 2026](https://huggingface.co/datasets/marianbasti/boletin-oficial-argentina/tree/f5dffdf364bdd21ee1e1c0728ed0ea38392c0f6c) · [Código publicado por el recopilador](https://github.com/sandbox-ai/Boletin-Oficial-Argentina)
+- **LawCodex**, **UNLu** e **IPFS-InfoLEG** aportan ediciones con enlace al texto original o actualizado. La UNLu conserva anexos y algunos documentos de IPFS tienen datos personales testados. [LawCodex](https://github.com/LawCodex/ar/tree/19f66ed4421b3b14b98bae6f68c09086ebd072de) · [UNLu](https://huggingface.co/datasets/LICDIA-UNLu/normativa-universitaria-argentina/tree/869c546c67b1f980f8ba8b496cf96f4171ddfec0) · [IPFS-InfoLEG](https://huggingface.co/datasets/endomorphosis/ipfs_argentina_laws/tree/e992b7726860196fef3807302d13f82fe8ad2c60)
+- **Common Crawl** aporta capturas históricas de páginas oficiales. Se comprueban la URL, el código HTTP, la integridad de la captura WARC y la correspondencia con el catálogo. La ficha conserva la fecha, el archivo y la ubicación exacta del registro. Para **Internet Archive** se comprueban la fecha de captura y el enlace original que devuelve el archivo, además de la identidad de la página oficial. [Common Crawl](https://commoncrawl.org/get-started) · [API de Wayback Machine](https://archive.org/help/wayback_api.php)
+- **Veredicta** publica ediciones del articulado con fecha de revisión. Se exige coincidencia única del tipo, número y fecha de sanción con el catálogo nacional. Se guarda el HTML por su huella y se distingue la transcripción de los artículos del texto con preámbulo y anexos. [Procedencia y frecuencia de revisión](https://veredicta.com.ar/leyes/acerca)
+- El **Banco Central** publica sus comunicaciones en PDF. Se acepta el archivo emitido cuando la serie, el número y la fecha de su encabezado coinciden con InfoLEG. Se guarda el PDF con su huella y una transcripción para búsqueda. [Buscador de comunicaciones del BCRA](https://www.bcra.gob.ar/buscador-de-comunicaciones/)
+
+### Cómo reproducir la ampliación
+
+Desde la raíz, podés importar las colecciones después de descargar los CSV oficiales. Las fuentes, ediciones y huellas están en los importadores. Para el contenido en Parquet se usa DuckDB y para los archivos WARC se usa warcio. El importador de comunicaciones requiere `pdftotext` de Poppler. La base SQLite, los PDF y las capturas se guardan en `data/nacional/`.
+
+```sh
+python3 -m venv data/entorno
+data/entorno/bin/python -m pip install duckdb warcio
+python3 herramientas/corpus_nacional.py preparar
+data/entorno/bin/python herramientas/importar_colecciones.py
+data/entorno/bin/python herramientas/importar_archivo_web.py --version actualizado
+python3 herramientas/importar_veredicta.py
+python3 herramientas/importar_wayback.py
+data/entorno/bin/python herramientas/importar_archivo_web.py --version original
+python3 herramientas/cotejar_copias.py
+```
+
+La descarga directa se reanuda desde la base. Respeta la espera del portal y registra los errores por documento. Con la descarga iniciada, el importador del BCRA puede esperar el turno de los originales y el verificador de Lean puede procesar los textos que vayan llegando. Ejecutá estos tres comandos en terminales separadas.
+
+```sh
+python3 herramientas/corpus_nacional.py descargar
+python3 herramientas/importar_bcra.py --esperar-actualizados
+export PATH="$HOME/.elan/bin:$PATH"
+python3 herramientas/certificar_corpus.py --seguir
+```
+
+Con `python3 herramientas/consultar_corpus.py lean ID VERSION` podés exportar un módulo ya verificado y repetir la comprobación con `lake env lean`. El corpus abarca normativa nacional. En las normas incorporadas, el verificador de citas externas reconoce las claves del índice de leyes, decretos y decretos-leyes. Los datos de esta edición permiten contar las normas sin enlace y las versiones pendientes de recuperación. [Pruebas de procedencia y cotejo](herramientas/prueba_corpus.py)
+
+## Seis normas de la auditoría inicial
 
 Las columnas de remisiones y citas cuentan apariciones extraídas. Una frase que menciona dos destinos puede generar dos registros. Los artículos se identifican por contexto y rótulo. Por ejemplo, el art. 1° de la Ley 26.994 y el art. 1° del Código que aprueba tienen claves distintas.
 
@@ -38,7 +100,7 @@ El catálogo nacional completo tiene **431.715 filas y 427.012 identificadores d
 
 El Código Civil y Comercial incluye la ley aprobatoria y el anexo I. El anexo II contiene textos sustitutivos de otras leyes y queda fuera de su articulado. Para la normativa anterior a mayo de 1997, InfoLEG incorpora antecedentes referenciados con cobertura parcial. Los decretos 852/1955 y 3.329/1963 ilustran ese límite. [Ley 26.994](https://www.argentina.gob.ar/normativa/nacional/ley-26994-235975/actualizacion) · [Alcance declarado por InfoLEG](https://datos.gob.ar/dataset/justicia-base-infoleg-normativa-nacional)
 
-El alcance es estructural. La interpretación jurídica, los efectos de una derogación y el derecho provincial quedan fuera de la formalización. En el CSV hay 8.925 filas con `texto_actualizado`, que corresponden a 8.746 normas distintas. Cinco están entre las seis relevadas. La Constitución usa la página de texto oficial de la Ley 24.430. Por eso quedan **8.741 normas con texto actualizado** fuera de esta edición.
+El alcance es estructural. La interpretación jurídica, los efectos de una derogación y el derecho provincial quedan fuera de la formalización. En el CSV hay 8.925 filas con `texto_actualizado`, que corresponden a 8.746 normas distintas. Cinco están entre las seis relevadas. La Constitución usa la página de texto oficial de la Ley 24.430. Las **8.741 restantes** corresponden a la ampliación nacional descrita arriba.
 
 ## Cómo reproducir la verificación
 

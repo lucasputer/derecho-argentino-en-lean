@@ -480,7 +480,11 @@ def leer_bloques_infoleg(path: str) -> List[str]:
 
 def parse_html_to_articles(spec: dict) -> List[ParsedArticle]:
     path = os.path.join(HTML_DIR, spec["html_file"])
-    blocks = preprocess_blocks(leer_bloques_infoleg(path))
+    return articulos_de_bloques(spec, leer_bloques_infoleg(path))
+
+
+def articulos_de_bloques(spec: dict, bloques: List[str]) -> List[ParsedArticle]:
+    blocks = preprocess_blocks(bloques)
 
     codigo = spec["codigo"]
     articles: List[ParsedArticle] = []
@@ -489,6 +493,7 @@ def parse_html_to_articles(spec: dict) -> List[ParsedArticle]:
     started = codigo not in ("LEY-26994", "LEY-11179")
     ctx = "ley" if codigo in ("LEY-24430", "LEY-26994") else "cuerpo"
     in_transitorias = False
+    anexo = 0
 
     for blk in blocks:
         plain = blk.replace("<<I>>", "").replace("<</I>>", "").strip()
@@ -497,6 +502,14 @@ def parse_html_to_articles(spec: dict) -> List[ParsedArticle]:
             break
         if re.match(r"^[—–\-]*\s*FE\s+DE\s+ERRATAS\s*[—–\-]*$", plain, re.I):
             break
+
+        if spec.get("separar_anexos") and re.fullmatch(
+            r"ANEXO(?:\s+(?:[IVXLCDM]+|[A-Z]|[0-9]+))?[.:]?", plain, re.I
+        ):
+            anexo += 1
+            ctx = f"anexo-{anexo}"
+            cur = None
+            continue
 
         if not started:
             if codigo == "LEY-26994":
@@ -685,7 +698,7 @@ def extract_external_refs_from_text(
 ) -> List[ParsedExternalRef]:
     refs: List[ParsedExternalRef] = []
     seen_spans: List[Tuple[int, int]] = []
-    self_ley = str(int(spec["ley_num"]))
+    self_ley = str(int(spec["ley_num"])) if spec.get("ley_num") else None
 
     def _overlaps(s: int, e: int) -> bool:
         return any(not (e <= a or s >= b) for a, b in seen_spans)
@@ -815,7 +828,7 @@ def extract_internal_refs_from_article(
         return refs
 
     codigo = spec["codigo"]
-    self_ley = str(int(spec["ley_num"]))
+    self_ley = str(int(spec["ley_num"])) if spec.get("ley_num") else None
 
     default_ctx = art.ctx
     if codigo == "LEY-24430" and art.ctx == "transitorias":
@@ -917,43 +930,43 @@ def extract_internal_refs_from_article(
     return refs
 
 
+def analizar_articulos(spec: dict, articles: List[ParsedArticle], infoleg_keys: Set[str]) -> ParsedStatute:
+    seen: Set[str] = set()
+    dups: List[str] = []
+    for a in articles:
+        if a.key in seen:
+            if a.key not in dups:
+                dups.append(a.key)
+        else:
+            seen.add(a.key)
+
+    by_ctx: Dict[str, List[ParsedArticle]] = {}
+    for a in articles:
+        by_ctx.setdefault(a.ctx, []).append(a)
+
+    internal_refs: List[ParsedInternalRef] = []
+    external_refs: List[ParsedExternalRef] = []
+    for ctx, ctx_arts in by_ctx.items():
+        for idx, a in enumerate(ctx_arts):
+            internal_refs.extend(extract_internal_refs_from_article(a, idx, ctx_arts, spec))
+            external_refs.extend(extract_external_refs_from_text(a.clean_text, a.key, spec, infoleg_keys))
+
+    return ParsedStatute(
+        module=spec["module"],
+        codigo=spec["codigo"],
+        id_norma=spec["id_norma"],
+        ley_num=spec["ley_num"],
+        titulo=spec["titulo"],
+        fuente=spec["fuente"],
+        articles=articles,
+        internal_refs=internal_refs,
+        external_refs=external_refs,
+        duplicate_keys=dups,
+    )
+
+
 def parse_all_core_statutes(infoleg_keys: Set[str]) -> List[ParsedStatute]:
-    results: List[ParsedStatute] = []
-    for spec in CORE_STATUTES:
-        articles = parse_html_to_articles(spec)
-        seen: Set[str] = set()
-        dups: List[str] = []
-        for a in articles:
-            if a.key in seen:
-                if a.key not in dups:
-                    dups.append(a.key)
-            else:
-                seen.add(a.key)
-
-        by_ctx: Dict[str, List[ParsedArticle]] = {}
-        for a in articles:
-            by_ctx.setdefault(a.ctx, []).append(a)
-
-        internal_refs: List[ParsedInternalRef] = []
-        external_refs: List[ParsedExternalRef] = []
-        for ctx, ctx_arts in by_ctx.items():
-            for idx, a in enumerate(ctx_arts):
-                internal_refs.extend(extract_internal_refs_from_article(a, idx, ctx_arts, spec))
-                external_refs.extend(extract_external_refs_from_text(a.clean_text, a.key, spec, infoleg_keys))
-
-        results.append(ParsedStatute(
-            module=spec["module"],
-            codigo=spec["codigo"],
-            id_norma=spec["id_norma"],
-            ley_num=spec["ley_num"],
-            titulo=spec["titulo"],
-            fuente=spec["fuente"],
-            articles=articles,
-            internal_refs=internal_refs,
-            external_refs=external_refs,
-            duplicate_keys=dups,
-        ))
-    return results
+    return [analizar_articulos(spec, parse_html_to_articles(spec), infoleg_keys) for spec in CORE_STATUTES]
 
 
 if __name__ == "__main__":

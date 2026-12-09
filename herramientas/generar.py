@@ -97,17 +97,11 @@ def render_ranked_node_tree(node) -> str:
     return f"(.node {{ idNorma := {nid}, topoRank := {rank} }} {render_ranked_node_tree(l)} {render_ranked_node_tree(r)})"
 
 
-def generate_infoleg_index_shards(sorted_keys: List[str], num_shards: int = 64) -> Dict[str, List[bool]]:
-    """Distribuye las claves ordenadas en una cantidad de módulos que es potencia de dos."""
-    assert (num_shards & (num_shards - 1)) == 0
-    os.makedirs(INDEX_DIR, exist_ok=True)
+def partes_del_indice(sorted_keys: List[str], num_shards: int = 64):
+    """Produce los mismos subárboles y caminos para el índice y sus usuarios."""
+    assert num_shards > 0 and (num_shards & (num_shards - 1)) == 0
     bits = num_shards.bit_length() - 1
-
-    # Divide las claves en grupos contiguos.
     n = len(sorted_keys)
-    all_paths: Dict[str, List[bool]] = {}
-    shard_names: List[str] = []
-
     for s in range(num_shards):
         lo = (s * n) // num_shards
         hi = ((s + 1) * n) // num_shards
@@ -115,6 +109,15 @@ def generate_infoleg_index_shards(sorted_keys: List[str], num_shards: int = 64) 
         # El prefijo indica el camino desde la raíz hasta el grupo.
         prefix = tuple(bool((s >> (bits - 1 - b)) & 1) for b in range(bits))
         tree, paths = build_balanced_tree_and_paths(bucket, lambda x: x, prefix=prefix)
+        yield s, len(bucket), tree, paths
+
+
+def generate_infoleg_index_shards(sorted_keys: List[str], num_shards: int = 64) -> Dict[str, List[bool]]:
+    """Distribuye las claves ordenadas en una cantidad de módulos que es potencia de dos."""
+    os.makedirs(INDEX_DIR, exist_ok=True)
+    all_paths: Dict[str, List[bool]] = {}
+    shard_names: List[str] = []
+    for s, cantidad, tree, paths in partes_del_indice(sorted_keys, num_shards):
         all_paths.update(paths)
 
         mod_name = f"Shard{s:02d}"
@@ -123,7 +126,7 @@ def generate_infoleg_index_shards(sorted_keys: List[str], num_shards: int = 64) 
         with open(shard_path, "w", encoding="utf-8") as f:
             f.write("import ArLaw.Basic\n\n")
             f.write("namespace ArLaw.Index\n\n")
-            f.write(f"/-- Parte {s:02d} del índice nacional de InfoLEG ({len(bucket)} claves canónicas). -/\n")
+            f.write(f"/-- Parte {s:02d} del índice nacional de InfoLEG ({cantidad} claves canónicas). -/\n")
             f.write(f"def shard{s:02d} : IndexTree :=\n  {render_index_tree(tree)}\n\n")
             f.write("end ArLaw.Index\n")
 
@@ -206,9 +209,10 @@ def split_tree_into_defs(
 def generate_statute_module(
     st: ps.ParsedStatute,
     infoleg_paths: Dict[str, List[bool]],
+    directorio: str = GEN_DIR,
 ) -> dict:
     """Escribe el módulo de la norma y devuelve los conteos de artículos y remisiones."""
-    os.makedirs(GEN_DIR, exist_ok=True)
+    os.makedirs(directorio, exist_ok=True)
     sorted_arts = sorted(st.articles, key=lambda a: a.key)
     sub_defs, art_tree_expr, art_paths = split_tree_into_defs(
         sorted_arts,
@@ -251,11 +255,12 @@ def generate_statute_module(
             f"raw := {lean_str(r.raw)}, path := {lean_bool_list(path)} }}"
         )
 
-    out_path = os.path.join(GEN_DIR, f"{st.module}.lean")
+    out_path = os.path.join(directorio, f"{st.module}.lean")
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("import ArLaw.Basic\n")
         f.write("import ArLaw.Index\n\n")
-        f.write(f"/-!\n# Gen.{st.module}: {st.titulo}\n\n")
+        titulo = st.titulo.replace("/-", "/ -").replace("-/", "- /")
+        f.write(f"/-!\n# Gen.{st.module}: {titulo}\n\n")
         f.write(f"Fuente oficial: {st.fuente}\n")
         f.write(f"Identificador de InfoLEG: {st.id_norma} ({st.codigo})\n-/\n\n")
         f.write(f"namespace Gen.{st.module}\n\n")

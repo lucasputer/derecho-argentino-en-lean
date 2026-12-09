@@ -1,0 +1,330 @@
+{
+  "fecha_del_recuento_utc": "2026-12-09T07:57:51+00:00",
+  "huella_catalogo": "47c006b5b4e8c4e71f52a01a9446f04db96b31fa1057fc23b0a2d5a62a4e4546",
+  "normas_catalogadas": 427012,
+  "normas_con_enlace": 190625,
+  "normas_sin_enlace": 236387,
+  "etapas": {
+    "actualizado": {
+      "catalogo": 8746,
+      "oficiales": 68,
+      "con_copia": 8537,
+      "disponibles": 8555,
+      "pendientes_de_texto": 191,
+      "estados_de_descarga": {
+        "copia_fechada": 8487,
+        "pendiente": 175,
+        "recuperado": 68,
+        "reintentar": 16
+      },
+      "lean": {
+        "revisar_estructura": 396,
+        "verificado": 2363
+      }
+    },
+    "original": {
+      "catalogo": 190441,
+      "oficiales": 1,
+      "con_copia": 163392,
+      "disponibles": 163392,
+      "pendientes_de_texto": 27049,
+      "estados_de_descarga": {
+        "pendiente": 190440,
+        "recuperado": 1
+      },
+      "lean": {}
+    }
+  },
+  "versiones_por_tipo": [
+    {
+      "tipo": "Acordada",
+      "version": "actualizado",
+      "catalogo": 6,
+      "disponibles": 3
+    },
+    {
+      "tipo": "Acordada",
+      "version": "original",
+      "catalogo": 315,
+      "disponibles": 157
+    },
+    {
+      "tipo": "Acta",
+      "version": "original",
+      "catalogo": 148,
+      "disponibles": 81
+    },
+    {
+      "tipo": "Acuerdo",
+      "version": "original",
+      "catalogo": 7,
+      "disponibles": 4
+    },
+    {
+      "tipo": "Circular",
+      "version": "actualizado",
+      "catalogo": 1,
+      "disponibles": 1
+    },
+    {
+      "tipo": "Circular",
+      "version": "original",
+      "catalogo": 191,
+      "disponibles": 103
+    },
+    {
+      "tipo": "Comunicación",
+      "version": "original",
+      "catalogo": 13328,
+      "disponibles": 14
+    },
+    {
+      "tipo": "Convenio",
+      "version": "original",
+      "catalogo": 14,
+      "disponibles": 8
+    },
+    {
+      "tipo": "Decisión",
+      "version": "actualizado",
+      "catalogo": 5,
+      "disponibles": 0
+    },
+    {
+      "tipo": "Decisión",
+      "version": "original",
+      "catalogo": 491,
+      "disponibles": 476
+    },
+    {
+      "tipo": "Decisión Administrativa",
+      "version": "actualizado",
+      "catalogo": 137,
+      "disponibles": 134
+    },
+    {
+      "tipo": "Decisión Administrativa",
+      "version": "original",
+      "catalogo": 5365,
+      "disponibles": 4627
+    },
+    {
+      "tipo": "Decreto",
+      "version": "actualizado",
+      "catalogo": 1159,
+      "disponibles": 1159
+    },
+    {
+      "tipo": "Decreto",
+      "version": "original",
+      "catalogo": 23776,
+      "disponibles": 22468
+    },
+    {
+      "tipo": "Decreto/Ley",
+      "version": "actualizado",
+      "catalogo": 79,
+      "disponibles": 79
+    },
+    {
+      "tipo": "Decreto/Ley",
+      "version": "original",
+      "catalogo": 535,
+      "disponibles": 522
+    },
+    {
+      "tipo": "Directiva",
+      "version": "original",
+      "catalogo": 588,
+      "disponibles": 373
+    },
+    {
+      "tipo": "Disposición",
+      "version": "actualizado",
+      "catalogo": 783,
+      "disponibles": 768
+    },
+    {
+      "tipo": "Disposición",
+      "version": "original",
+      "catalogo": 29734,
+      "disponibles": 27335
+    },
+    {
+      "tipo": "Instrucción",
+      "version": "actualizado",
+      "catalogo": 40,
+      "disponibles": 35
+    },
+    {
+      "tipo": "Instrucción",
+      "version": "original",
+      "catalogo": 260,
+      "disponibles": 184
+    },
+    {
+      "tipo": "Interpretación",
+      "version": "original",
+      "catalogo": 1,
+      "disponibles": 1
+    },
+    {
+      "tipo": "Laudo",
+      "version": "original",
+      "catalogo": 14,
+      "disponibles": 13
+    },
+    {
+      "tipo": "Ley",
+      "version": "actualizado",
+      "catalogo": 728,
+      "disponibles": 728
+    },
+    {
+      "tipo": "Ley",
+      "version": "original",
+      "catalogo": 8003,
+      "disponibles": 7827
+    },
+    {
+      "tipo": "Nota",
+      "version": "original",
+      "catalogo": 6,
+      "disponibles": 2
+    },
+    {
+      "tipo": "Nota Externa",
+      "version": "actualizado",
+      "catalogo": 11,
+      "disponibles": 2
+    },
+    {
+      "tipo": "Nota Externa",
+      "version": "original",
+      "catalogo": 582,
+      "disponibles": 327
+    },
+    {
+      "tipo": "Ordenanza",
+      "version": "original",
+      "catalogo": 2,
+      "disponibles": 2
+    },
+    {
+      "tipo": "Protocolo",
+      "version": "original",
+      "catalogo": 2,
+      "disponibles": 1
+    },
+    {
+      "tipo": "Providencia",
+      "version": "actualizado",
+      "catalogo": 1,
+      "disponibles": 1
+    },
+    {
+      "tipo": "Providencia",
+      "version": "original",
+      "catalogo": 4,
+      "disponibles": 3
+    },
+    {
+      "tipo": "Recomendación",
+      "version": "original",
+      "catalogo": 5,
+      "disponibles": 2
+    },
+    {
+      "tipo": "Resolución",
+      "version": "actualizado",
+      "catalogo": 5796,
+      "disponibles": 5645
+    },
+    {
+      "tipo": "Resolución",
+      "version": "original",
+      "catalogo": 107070,
+      "disponibles": 98862
+    }
+  ],
+  "copias_por_procedencia": [
+    {
+      "coleccion": "Boletín recopilado",
+      "version": "actualizado",
+      "cantidad": 6039
+    },
+    {
+      "coleccion": "Boletín recopilado",
+      "version": "indeterminada",
+      "cantidad": 2586
+    },
+    {
+      "coleccion": "Boletín recopilado",
+      "version": "original",
+      "cantidad": 160175
+    },
+    {
+      "coleccion": "Common Crawl",
+      "version": "actualizado",
+      "cantidad": 1310
+    },
+    {
+      "coleccion": "Common Crawl",
+      "version": "original",
+      "cantidad": 2049
+    },
+    {
+      "coleccion": "IPFS-InfoLEG",
+      "version": "actualizado",
+      "cantidad": 800
+    },
+    {
+      "coleccion": "IPFS-InfoLEG",
+      "version": "original",
+      "cantidad": 8750
+    },
+    {
+      "coleccion": "Internet Archive",
+      "version": "actualizado",
+      "cantidad": 15
+    },
+    {
+      "coleccion": "LawCodex",
+      "version": "actualizado",
+      "cantidad": 1854
+    },
+    {
+      "coleccion": "LawCodex",
+      "version": "original",
+      "cantidad": 8161
+    },
+    {
+      "coleccion": "UNLu",
+      "version": "actualizado",
+      "cantidad": 95
+    },
+    {
+      "coleccion": "UNLu",
+      "version": "original",
+      "cantidad": 1089
+    },
+    {
+      "coleccion": "Veredicta",
+      "version": "actualizado",
+      "cantidad": 2871
+    }
+  ],
+  "copias_de_version_indeterminada": 2586,
+  "anexos_inventariados": 276,
+  "cotejos_con_portal": [
+    {
+      "resultado": "coincide",
+      "comparaciones": 12
+    },
+    {
+      "resultado": "difiere",
+      "comparaciones": 122
+    }
+  ],
+  "copias_sin_cotejo": 195660
+}

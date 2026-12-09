@@ -1,0 +1,158 @@
+"""Pruebas de regresión para procedencia, versiones, cotejo y extracción del corpus."""
+
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import corpus_nacional as nacional
+from cotejar_copias import cotejar, texto_oficial
+from identificar_reformas import evidencia
+from importar_archivo_web import identificar
+from importar_bcra import coincide_encabezado
+from importar_colecciones import ESQUEMA, fila
+from importar_veredicta import procesar_pagina
+
+
+class CorpusNacional(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        carpeta = Path(temp.name)
+        with (
+            patch.object(nacional, "CARPETA", carpeta),
+            patch.object(nacional, "BD", carpeta / "prueba.sqlite3"),
+        ):
+            self.db = nacional.abrir()
+        self.addCleanup(self.db.close)
+        self.db.executescript(ESQUEMA)
+        self.db.execute("INSERT INTO normas VALUES(1,'Ley','123','1990-01-01','','Norma de prueba')")
+        for version in nacional.VERSIONES:
+            self.db.execute(
+                "INSERT INTO versiones(id,version,enlace_catalogo) VALUES(1,?,?)",
+                (version, nacional.ruta_oficial(1, version)),
+            )
+
+    def copia(self, version, texto, coleccion="archivo"):
+        self.db.execute(
+            "INSERT OR REPLACE INTO copias VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            fila(
+                1,
+                version,
+                coleccion,
+                "edición",
+                "2020-01-01",
+                "captura",
+                "enlace de versión",
+                "texto",
+                "https://ejemplo.invalid",
+                "1",
+                texto,
+                10,
+            ),
+        )
+
+    def oficial(self, version, texto):
+        return (
+            f'<link rel="canonical" href="{nacional.BASE}{nacional.ruta_oficial(1, version)}">'
+            f'<div class="infoleg-norma-body infoleg-mode-{version}">{texto}</div>'
+        ).encode()
+
+    def test_orden_y_procedencia(self):
+        self.copia("original", "Original")
+        self.copia("indeterminada", "Histórico")
+        nacional.activar_copias(self.db, "actualizado")
+        self.assertEqual(nacional.cobertura(self.db), {v: {"pendiente": 1} for v in nacional.VERSIONES})
+        self.copia("actualizado", "Tildes y espacios")
+        nacional.activar_copias(self.db, "actualizado")
+        self.assertEqual(nacional.cobertura(self.db)["actualizado"], {"copia_fechada": 1})
+        with self.assertRaises(ValueError):
+            nacional.guardar(self.db, 1, "actualizado", self.oficial("original", "Otro"), "hoy")
+
+    def test_cotejo_invalida_huellas_y_distingue_versiones(self):
+        self.copia("actualizado", "Artículo 1° Empléase.")
+        self.copia("original", "Artículo 1° Empléase.")
+        self.copia("indeterminada", "Otro texto")
+        html = self.oficial("actualizado", "<p>Artículo 1°</p><p>Empléase.</p><script>omitido</script>")
+        nacional.guardar(self.db, 1, "actualizado", html, "2026-12-01")
+        self.assertEqual(cotejar(self.db), 2)
+        estados = dict(self.db.execute("SELECT version,cotejo FROM estado_copias"))
+        self.assertEqual(
+            estados, {"original": "sin cotejar", "actualizado": "coincide", "indeterminada": "difiere"}
+        )
+        self.copia("actualizado", "Artículo 1° Suprímese.")
+        self.assertEqual(
+            self.db.execute("SELECT cotejo FROM estado_copias WHERE version='actualizado'").fetchone()[0],
+            "sin cotejar",
+        )
+        self.assertEqual(cotejar(self.db, 1), 1)
+        self.assertEqual(cotejar(self.db), 0)
+        self.assertEqual(
+            self.db.execute("SELECT cotejo FROM estado_copias WHERE version='actualizado'").fetchone()[0],
+            "difiere",
+        )
+
+    def test_antecedentes_y_cuadros_entran_en_el_cotejo(self):
+        texto = self.oficial(
+            "actualizado",
+            "<p>Norma</p><div id='antecedentes'><table><tr><td>A</td><td>B</td></tr></table></div>",
+        )
+        self.assertEqual(texto_oficial(texto.decode()), "Norma A B")
+
+    def test_nota_editorial_requiere_relacion_y_fecha(self):
+        nota = "(Artículo sustituido por art. 35 de la Ley N° 23.697 B.O. 25/09/1989)"
+        rel = {(66, "ley", "23697", "1989-09-25"): {"15"}}
+        self.assertIn("InfoLEG 15", evidencia(66, nota, rel))
+        self.assertIsNone(evidencia(66, nota.replace("25/09", "26/09"), rel))
+        self.assertIsNone(evidencia(66, "Según la Ley N° 23.697 B.O. 25/09/1989", rel))
+        self.assertIsNone(evidencia(67, nota, rel))
+
+    def test_archivo_exige_enlace_de_version(self):
+        url = nacional.BASE + "/normativa/nacional/ley-123-1"
+        self.assertEqual(identificar(url + "/texto", {}), (1, "original"))
+        self.assertIsNone(identificar(url, {}))
+        self.assertIsNone(identificar(url.replace("www.argentina.gob.ar", "ejemplo.invalid") + "/texto", {}))
+
+    def test_pagina_con_enlace_al_pdf_no_cuenta_como_texto(self):
+        html = self.oficial(
+            "original", "BANCO CENTRAL. ENLACE AUTORIZADO POR LA ENTIDAD CITADA. Comunicación A."
+        )
+        self.assertEqual(nacional.guardar(self.db, 1, "original", html, "2026-12-01"), "solo_enlace")
+        self.copia("original", "Texto del PDF del emisor")
+        nacional.activar_copias(self.db, "original")
+        self.assertEqual(nacional.cobertura(self.db)["original"], {"copia_fechada": 1})
+
+    def test_identidad_del_emisor(self):
+        texto = 'BANCO CENTRAL DE LA REPÚBLICA ARGENTINA\n COMUNICACIÓN "A" 2820 16/12/98\nTexto'
+        self.assertTrue(coincide_encabezado(texto, "A", "2820", "1998-12-16"))
+        self.assertFalse(coincide_encabezado(texto, "B", "2820", "1998-12-16"))
+        self.assertFalse(coincide_encabezado(texto, "A", "2820", "1998-12-17"))
+
+    def test_edicion_digital_exige_identidad_unica_y_conserva_anexo(self):
+        import gzip
+
+        url = "https://veredicta.com.ar/leyes/ley-123"
+        identidad = {
+            "@type": "Legislation",
+            "legislationType": "Ley",
+            "legislationIdentifier": "Ley 123",
+            "legislationDate": "1990-01-01",
+            "legislationDateVersion": "2026-11-15",
+            "url": url,
+            "legislationJurisdiction": {"name": "Argentina"},
+        }
+        cabecera = '<title>Norma: texto actualizado</title><script type="application/ld+json">'
+        datos = (
+            cabecera + json.dumps({"@graph": [identidad]}) + "</script>"
+            '<article class="lx-art" data-n="anexo-i-1" id="art-anexo-i-1">'
+            '<div class="lx-body"><p>Apruébase el texto.</p></div></article>'
+        ).encode()
+        clave = ("ley", "123", "1990-01-01")
+        registro = procesar_pagina(datos, url, {clave: [1]}, {1})
+        self.assertIn("ANEXO I\n\nArtículo 1.", gzip.decompress(registro[11]).decode())
+        self.assertIsNone(procesar_pagina(datos, url, {clave: [1, 2]}, {1}))
+
+
+if __name__ == "__main__":
+    unittest.main()
