@@ -1,0 +1,219 @@
+"""Recupera avisos del BCRA desde copias de las ediciones diarias del Boletín en Internet Archive."""
+
+import argparse
+import csv
+import gzip
+import json
+import re
+import subprocess
+import tempfile
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from hashlib import file_digest
+from pathlib import Path
+
+from corpus_nacional import CARPETA, CATALOGO, abrir
+from importar_bcra import serie_enlazada
+from importar_colecciones import fila
+
+COLECCION = "boletinoficialdelarepublicaargentina"
+BANCO = r"BANCO[ \t]*CENTRAL[ \t]*DE[ \t]*LA[ \t]*REP[ÚU]BLICA[ \t]*ARGENTINA"
+INICIO = re.compile(
+    r"(?im)^\s*("
+    + BANCO
+    + r")\s*$\n\s*COMUNICACI[ÓO]N\s*(?:N[°º]\s*)?[‘“\"'” ]*([ABC])[’”\"' ]*(\d[\d.]*)[ \t]*(?:\(|[-–—:]|del)?[ \t]*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b[ \t]*\)?"
+)
+PIE = re.compile(
+    r"(?im)^[ \t]*(?:e\.\s*)?(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\s+N[º°o]\.?\s*([\d.]+)\s+v\.\s*(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})[ \t]*$"
+)
+EDICION = re.compile(r"BOLET[ÍI]N\s+OFICIAL\s+N[°ºo]\.?\s*([\d.]+)", re.I)
+
+
+def pdf_archivado(dia, carpeta):
+    nombre = "Boletin_Oficial_Republica_Argentina_1ra_seccion_" + dia
+    archivo = dia + ".pdf"
+    destino = carpeta / archivo
+    ficha = carpeta / (dia + ".json")
+    url = f"https://archive.org/download/{nombre}/{archivo}"
+    if not ficha.is_file():
+        p = subprocess.run(
+            ["curl", "-fsSL", "--max-time", "40", "https://archive.org/metadata/" + nombre],
+            capture_output=True,
+            check=True,
+        )
+        metadata = json.loads(p.stdout)
+        if not metadata:
+            return
+        ficha.write_bytes(p.stdout)
+    else:
+        metadata = json.loads(ficha.read_bytes())
+    m = metadata["metadata"]
+    if m["identifier"] != nombre or m.get("date", "")[:10] != dia or COLECCION not in m["collection"]:
+        return
+    entrada = next((r for r in metadata["files"] if r["name"] == archivo and r.get("sha1")), None)
+    if not entrada:
+        return
+
+    def verificar(ruta):
+        with ruta.open("rb") as f:
+            return file_digest(f, "sha1").hexdigest() == entrada["sha1"]
+
+    if not destino.exists():
+        with tempfile.TemporaryDirectory(dir=carpeta) as tmp:
+            temporal = Path(tmp) / archivo
+            subprocess.run(
+                ["curl", "-fsSL", "--max-time", "90", "-o", str(temporal), url], check=True, capture_output=True
+            )
+            if not verificar(temporal):
+                raise ValueError("El PDF recibido difiere del identificado en el archivo.")
+            temporal.replace(destino)
+    elif not verificar(destino):
+        raise ValueError("El PDF guardado difiere de su ficha.")
+    return destino, url, entrada["sha1"]
+
+
+def avisos(pagina, publicacion, boletin, continuacion=""):
+    edicion = EDICION.search(pagina[:250])
+    if not edicion or edicion[1].replace(".", "") != boletin:
+        return
+    contenido = pagina + continuacion
+    for m in INICIO.finditer(pagina):
+        fin = PIE.search(contenido, m.end())
+        if not fin or re.search(r"(?im)^[ \t]*" + BANCO + r"[ \t]*$", contenido[m.end() : fin.start()]):
+            continue
+        dd, mm, aa, aviso, *_ = fin.groups()
+        if (
+            (int(dd), int(mm)) != (publicacion.day, publicacion.month)
+            or aa
+            and not str(publicacion.year).endswith(aa)
+        ):
+            continue
+        yield (
+            m[2].upper(),
+            int(m[3].replace(".", "")),
+            int(m[4]),
+            int(m[5]),
+            m[6],
+            aviso,
+            contenido[m.start() : fin.end()].strip(),
+        )
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--carpeta", type=Path, default=CARPETA / "boletines_historicos")
+    cli.add_argument("--solo-cache", action="store_true", help="Consulta sólo ejemplares ya descargados.")
+    args = cli.parse_args()
+    args.carpeta.mkdir(exist_ok=True, parents=True)
+    db = abrir()
+    faltan = {}
+    for r in db.execute("""SELECT v.id,v.html_gz,n.numero,n.tipo FROM versiones v JOIN normas n USING(id)
+        WHERE v.version='original' AND n.organismo LIKE '%BANCO CENTRAL%' AND v.estado!='recuperado'
+        AND NOT EXISTS(SELECT 1 FROM copias c WHERE (c.id,c.version)=(v.id,v.version))"""):
+        enlace = serie_enlazada(gzip.decompress(r["html_gz"]).decode(), r["numero"]) if r["html_gz"] else None
+        if r["tipo"] == "Comunicación" or enlace:
+            faltan[r["id"]] = enlace
+    dias = defaultdict(list)
+    with CATALOGO.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            if (
+                int(r["id_norma"]) in faltan
+                and "BANCO CENTRAL" in r["organismo_origen"]
+                and r["pagina_boletin"].isdecimal()
+                and r["numero_norma"].isdecimal()
+                and r["fecha_boletin"] < "2017"
+            ):
+                dias[r["fecha_boletin"]].append(r)
+
+    def recuperar(dia):
+        try:
+            if args.solo_cache and not (args.carpeta / (dia + ".pdf")).is_file():
+                return []
+            fuente = pdf_archivado(dia, args.carpeta)
+            if not fuente:
+                return []
+            ruta, url, huella = fuente
+            texto = subprocess.check_output(
+                ["pdftotext", "-raw", "-enc", "UTF-8", str(ruta), "-"], timeout=150
+            ).decode()
+            paginas = texto.split("\f")
+            rs = []
+            for r in dias[dia]:
+                p = int(r["pagina_boletin"])
+                if not 1 <= p <= len(paginas):
+                    continue
+                fecha = date.fromisoformat(r["fecha_sancion"])
+                # Sólo se prolonga el aviso a través de páginas del mismo ejemplar.
+                # Un segundo encabezado de emisor antes del pie impide asignar el aviso.
+                siguientes = []
+                for siguiente in paginas[p : p + 2]:
+                    lineas = siguiente.splitlines()
+                    h = EDICION.search(lineas[0]) if lineas else None
+                    if not h or h[1].replace(".", "") != r["numero_boletin"]:
+                        break
+                    siguientes.append("\n".join(lineas[1:]))
+                matches = [
+                    (n, s)
+                    for serie, num, d, m, a, n, s in avisos(
+                        paginas[p - 1],
+                        date.fromisoformat(dia),
+                        r["numero_boletin"],
+                        "".join("\f" + s for s in siguientes),
+                    )
+                    if (
+                        not (serie_esperada := faltan[int(r["id_norma"])] or r["clase_norma"])
+                        or serie == serie_esperada
+                    )
+                    and num == int(r["numero_norma"])
+                    and (d, m) == (fecha.day, fecha.month)
+                    and str(fecha.year).endswith(a)
+                ]
+                if len(matches) == 1:
+                    numero, cuerpo = matches[0]
+                    rs.append(
+                        fila(
+                            int(r["id_norma"]),
+                            "original",
+                            "Boletín Oficial archivado",
+                            huella,
+                            dia,
+                            "fecha del ejemplar archivado",
+                            "boletín, página, emisor, número y fecha de la comunicación coincidentes",
+                            "texto del aviso extraído del PDF histórico",
+                            url,
+                            json.dumps(
+                                {
+                                    "pdf": str(ruta.relative_to(CARPETA)),
+                                    "pagina": p,
+                                    "pagina_final": p + cuerpo.count("\f"),
+                                    "aviso": numero,
+                                },
+                                ensure_ascii=False,
+                            ),
+                            cuerpo,
+                            5,
+                        )
+                    )
+            return rs
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(dia, str(exc), flush=True)
+            return []
+
+    total = 0
+    with ThreadPoolExecutor(2) as pool:
+        for dia, registros in zip(sorted(dias), pool.map(recuperar, sorted(dias))):
+            with db:
+                db.executemany("INSERT OR IGNORE INTO copias VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", registros)
+                db.executemany(
+                    "UPDATE versiones SET estado='copia_fechada' WHERE id=? AND version='original' AND estado!='recuperado'",
+                    [(r[0],) for r in registros],
+                )
+            total += len(registros)
+            if registros:
+                print(f"{dia}: {len(registros)} avisos, {total} en total.", flush=True)
+    db.close()
+
+
+if __name__ == "__main__":
+    main()

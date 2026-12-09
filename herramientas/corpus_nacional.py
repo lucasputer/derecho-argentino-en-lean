@@ -296,18 +296,20 @@ def ejecutar(db):
             ).fetchone()
             if not fila:
                 break
-            id_, intentos, cuando, tipo, numero, _ = fila
+            id_, intentos, cuando, tipo, numero, fecha = fila
             url = BASE + ruta_oficial(id_, version)
-            if (intentos + int(tipo == "Ley")) % 2:
+            if intentos % 2 == 0:
                 copia = db.execute(
                     """SELECT fuente FROM copias WHERE id=? AND coleccion='Boletín recopilado'
-                                      ORDER BY version LIMIT 1""",
+                         ORDER BY version LIMIT 1""",
                     (id_,),
                 ).fetchone()
                 if copia and copia[0].startswith(BASE + "/normativa/nacional/"):
                     url = quote(copia[0].rstrip("/"), safe=":/%") + "/" + sufijo
-                elif tipo == "Ley" and numero.isdecimal():
-                    url = f"{BASE}/normativa/nacional/ley-{numero}-{id_}/{sufijo}"
+                elif fecha and numero and re.fullmatch(r"[\w/-]+", numero):
+                    clase = tipo.lower().replace(" ", "-").replace("/", "-")
+                    rotulo = f"{clase}-{numero}" if tipo == "Ley" else f"{clase}-{numero}-{fecha[:4]}"
+                    url = BASE + "/normativa/nacional/" + quote(f"{rotulo}-{id_}/{sufijo}", safe="/")
             if not reglas.can_fetch("*", url):
                 raise ValueError(f"El portal excluye esta ruta: {url}")
             time.sleep(max(0, cuando - time.time()))

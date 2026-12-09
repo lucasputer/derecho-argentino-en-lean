@@ -17,7 +17,22 @@ from cotejar_copias import CuerpoVisible
 from importar_colecciones import ARTICULADO, ESQUEMA, OTRO_TEXTO, fila
 
 CDN = "https://data.commoncrawl.org/"
-PREFIJOS = ("ar,gob,argentina)/normativa/nacional/", "ar,gob,infoleg,servicios)/infoleginternet/anexos/")
+DOMINIOS_HISTORICOS = {
+    "servicios.infoleg.gob.ar",
+    "infoleg.gov.ar",
+    "www.infoleg.gov.ar",
+    "infoleg.mecon.gov.ar",
+    "infoleg.mecon.gob.ar",
+}
+PREFIJOS = tuple(
+    sorted(
+        {"ar,gob,argentina)/normativa/nacional/"}
+        | {
+            ",".join(reversed(dominio.removeprefix("www.").split("."))) + ")/infoleginternet/anexos/"
+            for dominio in DOMINIOS_HISTORICOS
+        }
+    )
+)
 
 
 def rango(url, inicio, largo):
@@ -83,7 +98,7 @@ def identificar(url, enlaces):
     u = urlsplit(url)
     if u.scheme not in ("https", "http"):
         return None
-    if u.hostname == "servicios.infoleg.gob.ar":
+    if u.hostname in DOMINIOS_HISTORICOS:
         return enlaces.get(u.path)
     if u.hostname in ("www.argentina.gob.ar", "argentina.gob.ar"):
         m = re.fullmatch(r"/normativa/nacional/(?:[^/]*-)?(\d+)/(texto|actualizacion)/?", u.path)
@@ -116,7 +131,7 @@ class CuerpoHistorico(CuerpoVisible):
 
 
 def extraer_html(par, url, datos, charset=None):
-    if urlsplit(url).hostname == "servicios.infoleg.gob.ar":
+    if urlsplit(url).hostname in DOMINIOS_HISTORICOS:
         meta = re.search(rb'<meta\b[^>]*charset\s*=\s*["\x27]?([a-z0-9_-]+)', datos[:16000], re.I)
         codificacion = meta[1].decode() if meta else (charset or "cp1252")
         if codificacion.lower() in ("iso-8859-1", "latin1"):
