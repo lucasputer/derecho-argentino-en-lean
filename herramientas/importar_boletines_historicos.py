@@ -13,7 +13,7 @@ from datetime import date
 from hashlib import file_digest
 from pathlib import Path
 
-from corpus_nacional import CARPETA, CATALOGO, abrir
+from corpus_nacional import CARPETA, CATALOGO, RAIZ, abrir
 from importar_bcra import serie_enlazada
 from importar_colecciones import fila
 
@@ -63,7 +63,9 @@ def pdf_archivado(dia, carpeta):
         with tempfile.TemporaryDirectory(dir=carpeta) as tmp:
             temporal = Path(tmp) / archivo
             subprocess.run(
-                ["curl", "-fsSL", "--max-time", "90", "-o", str(temporal), url], check=True, capture_output=True
+                ["curl", "-fsSL", "--max-time", "90", "-o", str(temporal), url],
+                check=True,
+                capture_output=True,
             )
             if not verificar(temporal):
                 raise ValueError("El PDF recibido difiere del identificado en el archivo.")
@@ -152,6 +154,49 @@ def cotejar_encabezado_bcra(ficha, serie, texto_pdf):
             return f"{url}#page={pagina}"
 
 
+def incorporar_transcripciones(db, carpeta, solo_cache=False):
+    directorio = RAIZ / "resultados/transcripciones"
+    for t in json.loads((directorio / "boletines.json").read_text()):
+        pendiente = db.execute(
+            """SELECT 1 FROM versiones JOIN normas USING(id) WHERE id=? AND tipo=? AND numero=?
+               AND fecha=? AND organismo=? AND version='original' AND estado NOT IN ('recuperado','copia_fechada')""",
+            (t["id"], t["tipo"], t["numero"], t["fecha"], t["organismo"]),
+        ).fetchone()
+        if not pendiente or solo_cache and not (carpeta / (t["publicacion"] + ".pdf")).is_file():
+            continue
+        fuente = pdf_archivado(t["publicacion"], carpeta)
+        if not fuente:
+            continue
+        pdf, url, _ = fuente
+        with pdf.open("rb") as f:
+            if file_digest(f, "sha256").hexdigest() != t["sha256_pdf"]:
+                raise ValueError(f"Cambió el facsímil cotejado para la norma {t['id']}.")
+        r = fila(
+            t["id"],
+            "original",
+            "Boletín Oficial archivado",
+            t["sha256_pdf"],
+            t["publicacion"],
+            "fecha del ejemplar archivado",
+            "texto original cotejado visualmente con el facsímil de la publicación",
+            "transcripción revisada del facsímil",
+            url + "#page=" + str(t["pagina"]),
+            json.dumps(
+                {"boletin": t["boletin"], "pagina": t["pagina"], "detalle": t["ubicacion"]},
+                ensure_ascii=False,
+            ),
+            (directorio / t["texto"]).read_text().strip(),
+            5,
+        )
+        with db:
+            db.execute("INSERT OR IGNORE INTO copias VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", r)
+            db.execute(
+                "UPDATE versiones SET estado='copia_fechada' WHERE id=? AND version='original' AND estado!='recuperado'",
+                (t["id"],),
+            )
+        print(f"{t['id']}: transcripción cotejada con el facsímil del Boletín.", flush=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--carpeta", type=Path, default=CARPETA / "boletines_historicos")
@@ -159,6 +204,7 @@ def main():
     args = cli.parse_args()
     args.carpeta.mkdir(exist_ok=True, parents=True)
     db = abrir()
+    incorporar_transcripciones(db, args.carpeta, args.solo_cache)
     faltan = {}
     for r in db.execute("""SELECT v.id,v.html_gz,n.numero,n.tipo FROM versiones v JOIN normas n USING(id)
         WHERE v.version='original' AND n.organismo LIKE '%BANCO CENTRAL%' AND v.estado!='recuperado'
@@ -198,7 +244,12 @@ def main():
                     cabecera = pagina.split("\n", 1)[0]
                     edicion = EDICION.search(cabecera)
                     n = re.search(r"(\d+)[ \t]+BOLET[ÍI]N", cabecera, re.I)
-                    if edicion and edicion[1].replace(".", "") == r["numero_boletin"] and n and int(n[1]) == p:
+                    if (
+                        edicion
+                        and edicion[1].replace(".", "") == r["numero_boletin"]
+                        and n
+                        and int(n[1]) == p
+                    ):
                         impresas.append(fisica)
                 if len(impresas) > 1 or not impresas and not 1 <= p <= len(paginas):
                     continue
