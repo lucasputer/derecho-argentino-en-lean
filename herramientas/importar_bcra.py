@@ -176,6 +176,18 @@ def recuperar(id_, serie, numero, fecha, carpeta, reglas, idioma_ocr=None, enlac
             atribucion = "PDF enlazado por InfoLEG; número y fecha cotejados en la imagen mediante OCR; serie tomada del enlace"
         elif (
             enlace_oficial
+            and (id_, serie, numero, fecha) == (408182, "A", "8166", "2024-12-20")
+            and sha256(ruta.read_bytes()).hexdigest() == "b2d31bc2e221619dbbc9c91bab9aba63417de521e4d106b43884405e64b80b61"
+        ):
+            atribucion = (
+                "PDF original enlazado por InfoLEG, con la primera hoja sin número ni fecha. "
+                "La página 2 de la fe de erratas C 99339 repone ambos datos. Desde el destinatario "
+                "hasta el pie, ambas versiones coinciden salvo por espacios, subrayado y el punto final. "
+                "https://www.bcra.gob.ar/archivos/Pdfs/comytexord/C99339.pdf#page=2 "
+                "(SHA-256 6cfeb5b585267779124b4b0d4050065bfe5e36406de0608137360d60d3bde4ac)."
+            )
+        elif (
+            enlace_oficial
             and ficha
             and (
                 otra := next(
