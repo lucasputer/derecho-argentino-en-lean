@@ -59,6 +59,27 @@ class CorpusNacional(unittest.TestCase):
             f'<div class="infoleg-norma-body infoleg-mode-{version}">{texto}</div>'
         ).encode()
 
+    def test_amplia_el_aviso_y_conserva_la_copia_publicada(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from urllib.robotparser import RobotFileParser
+
+        self.copia("original", "Aviso publicado.")
+        self.db.execute("UPDATE copias SET formato='aviso sintetizado publicado en PDF'")
+        nacional.activar_copias(self.db, "original")
+        reglas = RobotFileParser()
+        reglas.parse([])
+        with (patch.object(nacional, "reglas_del_portal", return_value=(reglas, 0)),
+              patch.object(nacional, "turno"), redirect_stdout(StringIO()),
+              patch.object(nacional, "descargar", side_effect=[
+                  (404, b"", 0), (200, self.oficial("original", "<p>Síntesis: Artículo 1. Texto.</p>"), 0)])):
+            nacional.ampliar_avisos(self.db)
+        estado, detalle = self.db.execute("SELECT estado,detalle FROM versiones WHERE version='original'").fetchone()
+        self.assertEqual(estado, "recuperado")
+        self.assertIn("síntesis", detalle)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM copias").fetchone()[0], 1)
+        self.assertEqual(self.db.execute("SELECT resultado FROM cotejos").fetchone()[0], "difiere")
+
     def test_numero_con_barra_usa_la_ruta_del_identificador(self):
         raiz = nacional.BASE + "/normativa/nacional/"
         for referencia in (None, raiz + "resolucion-s/n1-2012-198404"):
@@ -76,6 +97,8 @@ class CorpusNacional(unittest.TestCase):
         from certificar_corpus import version_herramientas
         from consultar_corpus import documentales_por_norma, exportar_versiones
         import csv
+        import gzip
+        from hashlib import sha256
         import io
 
         self.copia("original", "Texto archivado.")
@@ -86,10 +109,16 @@ class CorpusNacional(unittest.TestCase):
             "INSERT INTO certificados VALUES(?,?,?,?,?,?,NULL)",
             (1, "original", huella, version_herramientas(), "revisar_estructura", "{}"),
         )
+        modulo = b"import ArLaw.Documento\nnamespace Gen.Doc1Original\nend Gen.Doc1Original\n"
         self.db.execute(
-            "INSERT INTO pruebas_documentales VALUES(?,?,?,?,?,?,NULL)",
-            (1, "original", huella, revision_documental(), "verificado", '{"alcance":"texto_continuo"}'),
+            "INSERT INTO pruebas_documentales VALUES(?,?,?,?,?,?,?)",
+            (1, "original", huella, revision_documental(), "verificado", '{"alcance":"texto_continuo"}', gzip.compress(modulo)),
         )
+        inventario = io.StringIO()
+        exportar_versiones(self.db, inventario)
+        prueba = next(r for r in csv.DictReader(io.StringIO(inventario.getvalue())) if r["version"] == "original")
+        self.assertEqual(prueba["sha256_modulo_lean"], sha256(modulo).hexdigest())
+        self.assertEqual(prueba["huella_generador_lean"], revision_documental())
         self.assertEqual(len(list(documentales_por_norma(self.db, 1))), 1)
         self.copia("original", "Cuerpo corregido.")
         self.assertEqual(list(documentales_por_norma(self.db, 1)), [])

@@ -279,7 +279,7 @@ def url_por_nombre(id_, version, tipo, numero, fecha, fuente):
     return BASE + ruta_oficial(id_, version)
 
 
-def ejecutar(db):
+def reglas_del_portal(db):
     turno(db, 10)
     estado, contenido, demora = descargar(BASE + "/robots.txt")
     if estado != 200:
@@ -289,6 +289,11 @@ def ejecutar(db):
     reglas.parse(contenido.decode().splitlines())
     intervalo = max(10, reglas.crawl_delay("*") or 0)
     postergar(db, intervalo)
+    return reglas, intervalo
+
+
+def ejecutar(db):
+    reglas, intervalo = reglas_del_portal(db)
     from cotejar_copias import cotejar
     from importar_colecciones import ESQUEMA
 
@@ -368,9 +373,56 @@ def ejecutar(db):
     guardar_avance(db, forzar=True)
 
 
+def ampliar_avisos(db):
+    from cotejar_copias import cotejar, texto_oficial
+
+    casos = db.execute("""SELECT v.id,v.version,n.tipo,n.numero,n.fecha FROM versiones v JOIN normas n USING(id)
+        WHERE v.estado='copia_fechada' AND v.html_gz IS NULL AND EXISTS (
+            SELECT 1 FROM copias c WHERE (c.id,c.version)=(v.id,v.version)
+            AND c.formato='aviso sintetizado publicado en PDF')
+        AND NOT EXISTS (SELECT 1 FROM copias c WHERE (c.id,c.version)=(v.id,v.version)
+            AND c.formato!='aviso sintetizado publicado en PDF') ORDER BY v.id""").fetchall()
+    if not casos:
+        return
+    reglas, intervalo = reglas_del_portal(db)
+    for id_, version, tipo, numero, fecha in casos:
+        urls = dict.fromkeys(
+            (url_por_nombre(id_, version, tipo, numero, fecha, None), BASE + ruta_oficial(id_, version))
+        )
+        for url in urls:
+            if not reglas.can_fetch("*", url):
+                raise ValueError(f"El portal excluye {url}.")
+            turno(db, intervalo)
+            codigo, datos, demora = descargar(url)
+            if codigo in (403, 429, 503) or demora:
+                postergar(db, max(60, demora))
+                raise OSError(f"El portal respondió HTTP {codigo} al consultar {url}.")
+            if codigo != 200:
+                continue
+            try:
+                with db:
+                    estado = guardar(db, id_, version, datos, datetime.now(timezone.utc).isoformat())
+                    if estado == "recuperado" and re.search(
+                        r"\bs[íi]ntesis\s*:|resoluci[óo]n sintetizada",
+                        texto_oficial(datos.decode())[:700],
+                        re.I,
+                    ):
+                        db.execute(
+                            "UPDATE versiones SET detalle=? WHERE id=? AND version=?",
+                            ("La publicación de InfoLEG se identifica como síntesis.", id_, version),
+                        )
+            except ValueError:
+                continue
+            cotejar(db, id_)
+            print(f"{id_} {version}: {estado} al cotejar el aviso sintetizado.", flush=True)
+            break
+        else:
+            print(f"{id_} {version}: el portal no entregó un texto comparable.", flush=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("accion", choices=["preparar", "descargar", "estado"])
+    cli.add_argument("accion", choices=["preparar", "descargar", "estado", "ampliar-avisos"])
     args = cli.parse_args()
     if args.accion == "estado":
         if not BD.exists():
@@ -382,7 +434,8 @@ def main():
     CARPETA.mkdir(parents=True, exist_ok=True)
     with (CARPETA / "descarga.lock").open("a") as bloqueo:
         try:
-            fcntl.flock(bloqueo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            modo = fcntl.LOCK_EX if args.accion == "ampliar-avisos" else fcntl.LOCK_EX | fcntl.LOCK_NB
+            fcntl.flock(bloqueo, modo)
         except BlockingIOError:
             cli.exit(1, "Ya hay una descarga en curso.\n")
         db = abrir()
@@ -391,6 +444,8 @@ def main():
             print(json.dumps(cobertura(db)), flush=True)
             if args.accion == "descargar":
                 ejecutar(db)
+            elif args.accion == "ampliar-avisos":
+                ampliar_avisos(db)
         finally:
             db.close()
 

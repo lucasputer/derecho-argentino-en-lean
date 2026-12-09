@@ -68,7 +68,13 @@ def publicar(origen, destino):
                     z.open("versiones_y_pruebas.csv") as b,
                     io.TextIOWrapper(b, encoding="utf-8-sig", newline="") as f,
                 ):
-                    estados = Counter((r["version"], r["comprobacion"]) for r in csv.DictReader(f))
+                    estados = Counter()
+                    for r in csv.DictReader(f):
+                        if r["comprobacion"] in ("articulado verificado", "documento verificado") and not (
+                            len(r["sha256_modulo_lean"]) == 64 and len(r["huella_generador_lean"]) == 64
+                        ):
+                            raise ValueError(f"Falta identificar el módulo verificado para {r['id_infoleg']}.")
+                        estados[r["version"], r["comprobacion"]] += 1
                 for version, e in reporte["etapas"].items():
                     total = sum(n for (v, _), n in estados.items() if v == version)
                     probadas = (

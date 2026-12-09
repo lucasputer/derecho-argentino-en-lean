@@ -7,6 +7,7 @@ import gzip
 import json
 import sqlite3
 from datetime import datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 
 from certificar_corpus import version_herramientas
@@ -119,6 +120,12 @@ def informe(db):
         ).fetchone()[0],
         "avisos_sintetizados_del_boletin": db.execute(
             """SELECT COUNT(*) FROM copias WHERE formato='aviso sintetizado publicado en PDF'"""
+        ).fetchone()[0],
+        "versiones_con_solo_aviso_sintetizado": db.execute("""SELECT COUNT(*) FROM copias s JOIN versiones v USING(id,version)
+            WHERE s.formato='aviso sintetizado publicado en PDF' AND v.estado='copia_fechada' AND NOT EXISTS (
+              SELECT 1 FROM copias c WHERE (c.id,c.version)=(s.id,s.version) AND c.formato!=s.formato)""").fetchone()[0],
+        "paginas_de_infoleg_identificadas_como_sintesis_en_el_cotejo": db.execute(
+            "SELECT COUNT(*) FROM versiones WHERE detalle='La publicación de InfoLEG se identifica como síntesis.'"
         ).fetchone()[0],
         "copias_de_version_indeterminada": db.execute(
             "SELECT COUNT(*) FROM copias WHERE version='indeterminada'"
@@ -259,6 +266,14 @@ def exportar_inventario(db, salida):
     salida_csv.writerows(consulta)
 
 
+def huella_modulo(blob, id_, version, prefijo):
+    codigo = gzip.decompress(blob)
+    nombre = f"Gen.{prefijo}{id_}{version.capitalize()}".encode()
+    if b"\nnamespace " + nombre + b"\n" not in codigo or not codigo.rstrip().endswith(b"end " + nombre):
+        raise ValueError(f"El módulo guardado no corresponde a {id_} ({version}).")
+    return sha256(codigo).hexdigest()
+
+
 def exportar_versiones(db, salida, solo_pendientes=False):
     # Cada versión aparece una sola vez, incluso si se conservan varias copias.
     doc = tiene_documentales(db)
@@ -269,6 +284,9 @@ def exportar_versiones(db, salida, solo_pendientes=False):
     )
     estado_doc = "p.estado" if doc else "NULL"
     detalle_doc = "p.detalle" if doc else "NULL"
+    productor_doc = "p.huella_modelo" if doc else "NULL"
+    modulo_doc = "p.modulo_gz" if doc else "NULL"
+    db.create_function("huella_modulo", 4, huella_modulo, deterministic=True)
     consulta = db.execute(
         f"""
         WITH elegidas AS (
@@ -285,6 +303,10 @@ def exportar_versiones(db, salida, solo_pendientes=False):
               WHEN c.estado='revisar_estructura' AND {estado_doc}='verificado' THEN 'documento verificado'
               WHEN c.estado='revisar_prueba' OR {estado_doc}='revisar' THEN 'revisar prueba'
               ELSE 'pendiente de prueba' END AS comprobacion,
+            CASE WHEN c.estado='verificado' THEN c.huella_herramientas
+                 WHEN c.estado='revisar_estructura' AND {estado_doc}='verificado' THEN {productor_doc} END AS huella_generador_lean,
+            CASE WHEN c.estado='verificado' THEN huella_modulo(c.modulo_lean_gz,v.id,v.version,'N')
+                 WHEN c.estado='revisar_estructura' AND {estado_doc}='verificado' THEN huella_modulo({modulo_doc},v.id,v.version,'Doc') END AS sha256_modulo_lean,
             CASE WHEN c.estado='revisar_estructura' THEN json_extract({detalle_doc},'$.alcance') END AS alcance_documental,
             COALESCE(json_extract(c.detalle,'$.diagnostico_lean'),json_extract({detalle_doc},'$.diagnostico')) AS diagnostico
           FROM elegidas v JOIN normas n USING(id) LEFT JOIN certificados c
