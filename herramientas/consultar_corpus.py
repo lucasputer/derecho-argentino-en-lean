@@ -113,6 +113,12 @@ def informe(db):
           SELECT coleccion,version,COUNT(*) AS cantidad FROM copias GROUP BY coleccion,version
           ORDER BY coleccion,version""")
         ],
+        "originales_de_atribucion_inferida": db.execute(
+            """SELECT COUNT(*) FROM copias WHERE version='original' AND atribucion LIKE 'original inferido%'"""
+        ).fetchone()[0],
+        "avisos_sintetizados_del_boletin": db.execute(
+            """SELECT COUNT(*) FROM copias WHERE formato='aviso sintetizado publicado en PDF'"""
+        ).fetchone()[0],
         "copias_de_version_indeterminada": db.execute(
             "SELECT COUNT(*) FROM copias WHERE version='indeterminada'"
         ).fetchone()[0],
@@ -265,12 +271,14 @@ def exportar_versiones(db, salida, solo_pendientes=False):
         f"""
         WITH elegidas AS (
           SELECT v.*,CASE WHEN v.estado='recuperado' THEN v.sha256 ELSE s.sha256 END AS huella,
-            CASE WHEN v.estado='recuperado' THEN 'InfoLEG' ELSE s.coleccion END AS procedencia
+            CASE WHEN v.estado='recuperado' THEN 'InfoLEG' ELSE s.coleccion END AS procedencia,
+            CASE WHEN v.estado='recuperado' THEN 'HTML del portal' ELSE s.formato END AS formato,
+            CASE WHEN v.estado='recuperado' THEN 'Identidad y versión del portal' ELSE s.atribucion END AS atribucion
           FROM versiones v LEFT JOIN copias s ON s.rowid=(SELECT t.rowid FROM copias t
             WHERE v.estado='copia_fechada' AND (t.id,t.version)=(v.id,v.version) ORDER BY t.prioridad,t.coleccion LIMIT 1)
         ), filas AS (
           SELECT v.id AS id_infoleg,n.tipo,n.numero,n.fecha,n.organismo,v.version,v.estado AS descarga,
-            v.procedencia,v.huella AS sha256,v.enlace_catalogo,v.detalle AS detalle_de_descarga,
+            v.procedencia,v.formato,v.atribucion,v.huella AS sha256,v.enlace_catalogo,v.detalle AS detalle_de_descarga,
             CASE WHEN v.huella IS NULL THEN 'sin texto' WHEN c.estado='verificado' THEN 'articulado verificado'
               WHEN c.estado='revisar_estructura' AND {estado_doc}='verificado' THEN 'documento verificado'
               WHEN c.estado='revisar_prueba' OR {estado_doc}='revisar' THEN 'revisar prueba'

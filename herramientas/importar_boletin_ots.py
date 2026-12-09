@@ -109,14 +109,20 @@ def documento(h, carpeta, reglas):
         raise ValueError("Cambió el PDF guardado.")
     cache = archivo.with_suffix(".txt.gz")
     if cache.is_file():
-        return gzip.decompress(cache.read_bytes()).decode()
+        try:
+            return gzip.decompress(cache.read_bytes()).decode()
+        except (gzip.BadGzipFile, EOFError, UnicodeDecodeError):
+            pass
     p = subprocess.run(
         ["pdftotext", "-layout", "-enc", "UTF-8", str(archivo), "-"],
         capture_output=True,
         check=True,
         timeout=120,
     )
-    cache.write_bytes(gzip.compress(p.stdout, compresslevel=4, mtime=0))
+    with tempfile.TemporaryDirectory(dir=carpeta) as tmp:
+        nuevo = Path(tmp) / cache.name
+        nuevo.write_bytes(gzip.compress(p.stdout, compresslevel=4, mtime=0))
+        nuevo.replace(cache)
     return p.stdout.decode()
 
 
@@ -181,6 +187,22 @@ def avisos(texto, fecha_publicacion, h, catalogo):
         )
 
 
+def clasificar_avisos_guardados(db):
+    ajustes = []
+    for r in db.execute("""SELECT id,sha256,texto_gz FROM copias
+                           WHERE coleccion='Boletín Oficial (PDF con huella)' AND formato='aviso publicado en PDF'"""):
+        lineas = [l.strip() for l in gzip.decompress(r[2]).decode().splitlines() if l.strip()]
+        encabezado = next((l for l in lineas[:8] if NORMA.fullmatch(l)), "")
+        if "sintetizada" in encabezado.casefold():
+            ajustes.append((r[0], r[1]))
+    with db:
+        db.executemany(
+            """UPDATE copias SET formato='aviso sintetizado publicado en PDF'
+            WHERE id=? AND sha256=? AND coleccion='Boletín Oficial (PDF con huella)' AND version='original'""",
+            ajustes,
+        )
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--carpeta", type=Path, default=CARPETA / "boletin_ots")
@@ -197,7 +219,7 @@ def main():
          AND NOT EXISTS(SELECT 1 FROM copias c WHERE (v.id,v.version)=(c.id,c.version))""")
     }
     catalogo = defaultdict(lambda: defaultdict(set))
-    dias = set()
+    dias = defaultdict(set)
     with CATALOGO.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             if not r["pagina_boletin"].isdecimal() or not r["numero_norma"].isdecimal():
@@ -212,7 +234,7 @@ def main():
             )
             catalogo[llave][i].add(int(r["pagina_boletin"]))
             if i in faltan:
-                dias.add(r["fecha_boletin"])
+                dias[r["fecha_boletin"]].add(i)
     reglas = RobotFileParser()
     if args.solo_cache:
         reglas.parse([])
@@ -252,7 +274,20 @@ def main():
             html = indice.read_text()
             if pagina == 1:
                 ultimo = max([1] + [int(n) for n in re.findall(r"\?page=(\d+)", html)])
-            diario = [(dia, h) for dia, h in fechas_y_huellas(html) if dia in dias]
+            candidatos = list(fechas_y_huellas(html))
+            ids_pagina = set().union(*(dias.get(d, set()) for d, _ in candidatos))
+            # Mientras se recorren las ediciones, InfoLEG y los demás importadores
+            # pueden haber recuperado el texto. Evitamos solicitar entonces el PDF.
+            actuales = {
+                i
+                for i in ids_pagina
+                if db.execute(
+                    """SELECT 1 FROM versiones v WHERE v.id=? AND v.version='original'
+                AND v.estado!='recuperado' AND NOT EXISTS(SELECT 1 FROM copias c WHERE (c.id,c.version)=(v.id,v.version))""",
+                    (i,),
+                ).fetchone()
+            }
+            diario = [(dia, h) for dia, h in candidatos if dias.get(dia, set()) & actuales]
             if args.solo_cache:
                 diario = [(d, h) for d, h in diario if (carpeta / (h + ".pdf")).is_file()]
             total = 0
@@ -269,6 +304,7 @@ def main():
                     time.sleep(reglas.crawl_delay("*"))
             print(f"Página {pagina}/{ultimo}: {len(diario)} ediciones; {total} avisos.", flush=True)
             pagina += 1
+    clasificar_avisos_guardados(db)
     db.close()
 
 

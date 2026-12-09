@@ -11,6 +11,8 @@ from subprocess import CompletedProcess
 from estructura_documental import marcas, modulo
 from importar_bcra import coincide_encabezado, serie_enlazada
 from importar_boletin_ots import avisos
+from importar_boletines_historicos import avisos as avisos_archivados
+from datetime import date
 from importar_mercosur import original
 from recuperar_originales_historicos import atribuir
 from certificar_corpus import comprobar
@@ -125,6 +127,21 @@ class PruebaDocumental(unittest.TestCase):
         self.assertIsNone(serie_enlazada(a, "6137"))
         self.assertIsNone(serie_enlazada(cuerpo, "6138"))
         self.assertIsNone(serie_enlazada(cuerpo.replace("bcra.gov.ar", "ejemplo.invalid"), "6137"))
+
+    def test_aviso_historico_distingue_fecha_pegada_al_numero_y_siguiente_carta(self):
+        cabecera = "13 de marzo de 2001 23 BOLETIN OFICIAL Nº 29.607 1ª Sección\n"
+        cuerpo = (
+            "BANCO CENTRAL DE LA REPUBLICA ARGENTINA\nCOMUNICACION“B”6824.28/02/01.\n"
+            "A LAS ENTIDADES FINANCIERAS:\nTexto de la primera carta.\n"
+        )
+        otro = (
+            "BANCO CENTRAL DE LA REPUBLICA ARGENTINA\nCOMUNICACION “C” 1725 (01/03/01)\n"
+            "Otra norma.\ne. 13/3 Nº 344.787 v. 13/3/2001"
+        )
+        encontrados = list(avisos_archivados(cabecera + cuerpo + otro, date(2001, 3, 13), "29607"))
+        self.assertEqual([(r[1], r[2], r[5]) for r in encontrados], [(6824, 28, None), (1725, 1, "344.787")])
+        self.assertNotIn("Otra norma", encontrados[0][-1])
+        self.assertEqual(list(avisos_archivados(cabecera + cuerpo + otro, date(2001, 3, 13), "29606")), [])
 
     def test_mercosur_exige_numero_y_rechaza_fe_de_erratas(self):
         s = (

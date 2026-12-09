@@ -22,7 +22,7 @@ BANCO = r"BANCO[ \t]*CENTRAL[ \t]*DE[ \t]*LA[ \t]*REP[ÚU]BLICA[ \t]*ARGENTINA"
 INICIO = re.compile(
     r"(?im)^\s*("
     + BANCO
-    + r")\s*$\n\s*COMUNICACI[ÓO]N\s*(?:N[°º]\s*)?[‘“\"'” ]*([ABC])[’”\"' ]*(\d[\d.]*)[ \t]*(?:\(|[-–—:]|del)?[ \t]*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b[ \t]*\)?"
+    + r")\s*$\n\s*COMUNICACI[ÓO]N\s*(?:N[°º]\s*)?[‘“\"'” ]*([ABC])[’”\"' ]*((?:\d{1,3}\.\d{3}|\d+))[ \t]*(?:\(|[-–—:.]|del)?[ \t]*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b[ \t]*\)?"
 )
 PIE = re.compile(
     r"(?im)^[ \t]*(?:e\.\s*)?(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\s+N[º°o]\.?\s*([\d.]+)\s+v\.\s*(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})[ \t]*$"
@@ -80,14 +80,24 @@ def avisos(pagina, publicacion, boletin, continuacion=""):
     contenido = pagina + continuacion
     for m in INICIO.finditer(pagina):
         fin = PIE.search(contenido, m.end())
-        if not fin or re.search(r"(?im)^[ \t]*" + BANCO + r"[ \t]*$", contenido[m.end() : fin.start()]):
-            continue
-        dd, mm, aa, aviso, *_ = fin.groups()
-        if (
-            (int(dd), int(mm)) != (publicacion.day, publicacion.month)
-            or aa
-            and not str(publicacion.year).endswith(aa)
-        ):
+        siguiente = INICIO.search(contenido, m.end())
+        if siguiente and (not fin or siguiente.start() < fin.start()):
+            carta = contenido[m.end() : siguiente.start()].strip()
+            if not re.search(
+                r"(?i)A LAS ENTIDADES|A LAS CASAS|A LAS ASOCIACIONES", carta
+            ) or not carta.endswith("."):
+                continue
+            aviso, limite = None, siguiente.start()
+        elif fin:
+            dd, mm, aa, aviso, *_ = fin.groups()
+            if (
+                (int(dd), int(mm)) != (publicacion.day, publicacion.month)
+                or aa
+                and not str(publicacion.year).endswith(aa)
+            ):
+                continue
+            limite = fin.end()
+        else:
             continue
         yield (
             m[2].upper(),
@@ -96,8 +106,50 @@ def avisos(pagina, publicacion, boletin, continuacion=""):
             int(m[5]),
             m[6],
             aviso,
-            contenido[m.start() : fin.end()].strip(),
+            contenido[m.start() : limite].strip(),
         )
+
+
+def cotejar_encabezado_bcra(ficha, serie, texto_pdf):
+    """Corrobora una serie discordante con la página del ejemplar histórico y su cuerpo."""
+    dia, pagina = ficha["fecha_boletin"], ficha["pagina_boletin"]
+    carpeta = CARPETA / "boletines_historicos"
+    if not pagina.isdecimal() or not (carpeta / (dia + ".pdf")).is_file():
+        return
+    fuente = pdf_archivado(dia, carpeta)
+    if not fuente:
+        return
+    ruta, url, _ = fuente
+    texto = subprocess.check_output(
+        ["pdftotext", "-f", pagina, "-l", pagina, "-raw", str(ruta), "-"], timeout=60
+    ).decode()
+    edicion = EDICION.search(texto[:250])
+    if not edicion or edicion[1].replace(".", "") != ficha["numero_boletin"]:
+        return
+    fecha = date.fromisoformat(ficha["fecha_sancion"])
+    for m in INICIO.finditer(texto):
+        if not (
+            m[2].upper() == serie
+            and int(m[3].replace(".", "")) == int(ficha["numero_norma"])
+            and int(m[4]) == fecha.day
+            and int(m[5]) == fecha.month
+            and str(fecha.year).endswith(m[6])
+        ):
+            continue
+        # Un pasaje común de setenta caracteres leído después del destinatario
+        # identifica también el contenido de la carta, aun si cambia el espaciado del PDF.
+        cuerpo = re.split(r"A LAS ENTIDADES FINANCIERAS\s*:", texto[m.end() :], maxsplit=1, flags=re.I)
+        emisor = re.split(r"A LAS ENTIDADES FINANCIERAS\s*:", texto_pdf, maxsplit=1, flags=re.I)
+        if len(cuerpo) != 2 or len(emisor) != 2:
+            continue
+
+        def letras(s):
+            return re.sub(r"[^\w]", "", s.casefold())
+
+        publicado = letras(cuerpo[1][:2400])
+        emisor = letras(emisor[1][:2400])
+        if any(publicado[i : i + 70] in emisor for i in range(0, min(len(publicado) - 69, 600), 10)):
+            return f"{url}#page={pagina}"
 
 
 def main():
@@ -141,13 +193,21 @@ def main():
             rs = []
             for r in dias[dia]:
                 p = int(r["pagina_boletin"])
-                if not 1 <= p <= len(paginas):
+                impresas = []
+                for fisica, pagina in enumerate(paginas, 1):
+                    cabecera = pagina.split("\n", 1)[0]
+                    edicion = EDICION.search(cabecera)
+                    n = re.search(r"(\d+)[ \t]+BOLET[ÍI]N", cabecera, re.I)
+                    if edicion and edicion[1].replace(".", "") == r["numero_boletin"] and n and int(n[1]) == p:
+                        impresas.append(fisica)
+                if len(impresas) > 1 or not impresas and not 1 <= p <= len(paginas):
                     continue
+                fisica = impresas[0] if impresas else p
                 fecha = date.fromisoformat(r["fecha_sancion"])
                 # Sólo se prolonga el aviso a través de páginas del mismo ejemplar.
                 # Un segundo encabezado de emisor antes del pie impide asignar el aviso.
                 siguientes = []
-                for siguiente in paginas[p : p + 2]:
+                for siguiente in paginas[fisica : fisica + 2]:
                     lineas = siguiente.splitlines()
                     h = EDICION.search(lineas[0]) if lineas else None
                     if not h or h[1].replace(".", "") != r["numero_boletin"]:
@@ -156,7 +216,7 @@ def main():
                 matches = [
                     (n, s)
                     for serie, num, d, m, a, n, s in avisos(
-                        paginas[p - 1],
+                        paginas[fisica - 1],
                         date.fromisoformat(dia),
                         r["numero_boletin"],
                         "".join("\f" + s for s in siguientes),
@@ -180,12 +240,15 @@ def main():
                             dia,
                             "fecha del ejemplar archivado",
                             "boletín, página, emisor, número y fecha de la comunicación coincidentes",
-                            "texto del aviso extraído del PDF histórico",
+                            "texto del aviso extraído del PDF histórico"
+                            if numero
+                            else "carta hasta el encabezado de la siguiente comunicación",
                             url,
                             json.dumps(
                                 {
                                     "pdf": str(ruta.relative_to(CARPETA)),
                                     "pagina": p,
+                                    "pagina_fisica": fisica,
                                     "pagina_final": p + cuerpo.count("\f"),
                                     "aviso": numero,
                                 },

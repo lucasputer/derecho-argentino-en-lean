@@ -113,7 +113,7 @@ def transcribir_imagen(ruta, pagina, idioma):
     return p.stdout.decode()
 
 
-def recuperar(id_, serie, numero, fecha, carpeta, reglas, idioma_ocr=None, enlace_oficial=False):
+def recuperar(id_, serie, numero, fecha, carpeta, reglas, idioma_ocr=None, enlace_oficial=False, ficha=None):
     url = f"{SITIO}/archivos/Pdfs/comytexord/{serie}{numero}.pdf"
     if not reglas.can_fetch("*", url):
         raise ValueError("El portal excluye la ruta de la comunicación.")
@@ -174,6 +174,24 @@ def recuperar(id_, serie, numero, fecha, carpeta, reglas, idioma_ocr=None, enlac
             atribucion = "PDF enlazado en el cuerpo de InfoLEG y encabezado coincidente en serie y número; fecha sin corroborar"
         elif enlace_oficial and 1 in paginas_ocr and numero_y_fecha_en_imagen(paginas[0], serie, numero, fecha):
             atribucion = "PDF enlazado por InfoLEG; número y fecha cotejados en la imagen mediante OCR; serie tomada del enlace"
+        elif (
+            enlace_oficial
+            and ficha
+            and (
+                otra := next(
+                    (s for s in "ABC" if s != serie and coincide_encabezado(paginas[0], s, numero, fecha)), None
+                )
+            )
+        ):
+            from importar_boletines_historicos import cotejar_encabezado_bcra
+
+            ejemplar = cotejar_encabezado_bcra(ficha, serie, texto)
+            if not ejemplar:
+                return None
+            atribucion = (
+                f"InfoLEG enlaza {serie}{numero}. El PDF imprime {otra}{numero}. "
+                f"El Boletín publica {serie}{numero} con la misma fecha y un pasaje coincidente. {ejemplar}"
+            )
         else:
             return None
         if idioma_ocr:
@@ -256,7 +274,7 @@ def main():
             while True:
                 try:
                     registro = recuperar(
-                        id_, serie, numero, r["fecha_sancion"], carpeta, reglas, args.ocr, enlace == serie
+                        id_, serie, numero, r["fecha_sancion"], carpeta, reglas, args.ocr, enlace == serie, r
                     )
                     break
                 except TimeoutError as exc:
