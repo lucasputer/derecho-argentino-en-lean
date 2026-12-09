@@ -17,13 +17,14 @@ La primera etapa busca los textos actualizados. La segunda recupera las publicac
 | ¿Se cotejó con InfoLEG? | Cada copia figura como «sin cotejar», «coincide», «difiere» o «sin texto comparable». Cada cotejo identifica la versión oficial y la fecha de consulta. |
 | ¿Qué incluye el cotejo? | Se compara el cuerpo visible completo, incluidos los antecedentes y los cuadros en HTML. Se normalizan Unicode y espacios. En Markdown se retiran marcas de encabezado, enlaces y negrita. La comparación conserva palabras, números, acentos y puntuación. Una diferencia puede deberse al formato, a omisiones o a una reforma. |
 | ¿Qué pasó con los anexos? | Los anexos de la UNLu tienen URL, huella, páginas y cantidad de páginas con OCR cuando la colección informa esos datos. Puede haber anexos externos, imágenes o cuadros ausentes de una copia o de su transcripción. El cotejo del cuerpo tiene ese límite. |
-| ¿Compiló en Lean? | «Verificado» indica que Lean comprobó el módulo para el texto y la versión de las herramientas registrados. «Revisar estructura» incluye documentos sin encabezados reconocibles o con claves de artículo repetidas. «Revisar prueba» conserva el diagnóstico de Lean. |
+| ¿Compiló en Lean? | «Verificado» indica que Lean comprobó el módulo para el texto y la versión de las herramientas registrados. Las normas con numeración repetida y las publicaciones sin articulado tienen una segunda prueba sobre el cuerpo conservado, indicada en «lean_documental». «Revisar prueba» conserva el diagnóstico de Lean. |
 
 Para consultar la base local, el número que sigue al comando es el **identificador de InfoLEG**. Por ejemplo, el 25552 corresponde a la Ley de Contrato de Trabajo. La consulta de cobertura cuenta cada versión una sola vez aunque haya varias copias.
 
 ```sh
 python3 herramientas/consultar_corpus.py cobertura
 python3 herramientas/consultar_corpus.py cotejos
+python3 herramientas/consultar_corpus.py pendientes > data/nacional/pendientes.csv
 python3 herramientas/consultar_corpus.py inventario > data/nacional/inventario.csv
 python3 herramientas/consultar_corpus.py ficha 25552
 python3 herramientas/consultar_corpus.py texto 25552 actualizado
@@ -37,7 +38,11 @@ python3 herramientas/consultar_corpus.py texto 62 actualizado --coleccion 'Bolet
 - **LawCodex**, **UNLu** e **IPFS-InfoLEG** aportan ediciones con enlace al texto original o actualizado. La UNLu conserva anexos y algunos documentos de IPFS tienen datos personales testados. [LawCodex](https://github.com/LawCodex/ar/tree/19f66ed4421b3b14b98bae6f68c09086ebd072de) · [UNLu](https://huggingface.co/datasets/LICDIA-UNLu/normativa-universitaria-argentina/tree/869c546c67b1f980f8ba8b496cf96f4171ddfec0) · [IPFS-InfoLEG](https://huggingface.co/datasets/endomorphosis/ipfs_argentina_laws/tree/e992b7726860196fef3807302d13f82fe8ad2c60)
 - **Common Crawl** aporta capturas históricas de páginas oficiales. Se comprueban la URL, el código HTTP, la integridad de la captura WARC y la correspondencia con el catálogo. La ficha conserva la fecha, el archivo y la ubicación exacta del registro. Para **Internet Archive** se comprueban la fecha de captura y el enlace original que devuelve el archivo, además de la identidad de la página oficial. [Common Crawl](https://commoncrawl.org/get-started) · [API de Wayback Machine](https://archive.org/help/wayback_api.php)
 - **Veredicta** publica ediciones del articulado con fecha de revisión. Se cruzan el tipo, el número y la fecha de sanción con el catálogo nacional. Si hay homónimas, se exige además que coincida el nombre del organismo emisor y quede una única norma. Se guarda el HTML por su huella y se distingue la transcripción de los artículos del texto con preámbulo y anexos. [Procedencia y frecuencia de revisión](https://veredicta.com.ar/leyes/acerca)
-- El **Banco Central** publica sus comunicaciones en PDF. Se acepta el archivo emitido cuando la serie, el número y la fecha de su encabezado coinciden con InfoLEG. Se guarda el PDF con su huella y una transcripción para búsqueda. [Buscador de comunicaciones del BCRA](https://www.bcra.gob.ar/buscador-de-comunicaciones/)
+- El **Banco Central** publica sus comunicaciones en PDF. Se acepta el archivo emitido cuando la serie, el número y la fecha de su encabezado coinciden con InfoLEG. Cuando la página de InfoLEG enlaza expresamente al mismo PDF y coincide su número de serie, se registra también cualquier fecha que quedó sin corroborar. Se guarda el PDF con su huella y una transcripción para búsqueda. Las páginas procesadas por OCR quedan identificadas. [Buscador de comunicaciones del BCRA](https://www.bcra.gob.ar/buscador-de-comunicaciones/)
+
+- El **Boletín Oficial** publica un PDF de la primera sección por edición, con su huella SHA-256. Se comprueba la huella y se identifica el aviso por los dos marcadores de publicación, el ejemplar, la página y los datos de la norma. La ficha permite volver al aviso impreso. Un aviso sintetizado conserva ese alcance. Para comunicaciones antiguas también se usan ejemplares de la colección histórica de Internet Archive. Se cotejan la identidad del ejemplar, su huella archivada, la página, la serie cuando está disponible y la fecha de la comunicación. [Ediciones oficiales con huella](https://otslist.boletinoficial.gob.ar/ots/) · [Colección histórica](https://archive.org/details/boletinoficialdelarepublicaargentina)
+- Dos **ediciones del 18 de abril de 2024** permiten contrastar la ficha que identificaba los botones de InfoLEG con el cuerpo que descargó el recopilador ese día. Si figuraban ambos botones, la atribución al original se marca como inferida y exige dos cuerpos diferentes y la misma identidad documental. El inventario conserva esa distinción y el estado de cotejo por separado. [Primera edición](https://huggingface.co/datasets/marianbasti/boletin-oficial-argentina/tree/fcef7614b0b07e1092031386506826169f69cdb4) · [Segunda edición](https://huggingface.co/datasets/marianbasti/boletin-oficial-argentina/tree/0428fe91dadbd2b10b937220502b235bb2feaf3c)
+- La colección independiente **Normativa del MERCOSUR en texto** aporta copias en castellano de documentos con órgano, número, año y fecha de aprobación coincidentes. También se comprueban la identidad en el encabezado del cuerpo y la presencia de articulado. Se excluyen las versiones identificadas como fe de erratas. [Edición del 3 de diciembre de 2026](https://github.com/silvia-mov/normativa-mercosur/tree/86342963349515c55b8a13fef68841c8e43e2377) · [Buscador oficial del MERCOSUR](https://normas.mercosur.int/)
 
 ### Cómo reproducir la ampliación
 
@@ -50,21 +55,33 @@ python3 herramientas/corpus_nacional.py preparar
 data/entorno/bin/python herramientas/importar_colecciones.py
 data/entorno/bin/python herramientas/importar_archivo_web.py --version actualizado
 python3 herramientas/importar_veredicta.py
+python3 herramientas/recuperar_edicion_boletin.py
+python3 herramientas/recuperar_originales_historicos.py
+python3 herramientas/importar_mercosur.py
+python3 herramientas/importar_boletin_ots.py
+python3 herramientas/importar_boletines_historicos.py
 python3 herramientas/importar_wayback.py
 data/entorno/bin/python herramientas/importar_archivo_web.py --version original
 python3 herramientas/cotejar_copias.py
 ```
 
-La descarga directa se reanuda desde la base y escribe el avance en `data/nacional/avance.json` aproximadamente cada cinco minutos de actividad. Respeta la espera del portal y registra los errores por documento. Con la descarga iniciada, el importador del BCRA puede esperar el turno de los originales y el verificador de Lean puede procesar los textos que vayan llegando. Ejecutá estos tres comandos en terminales separadas.
+La descarga directa se reanuda desde la base y escribe el avance en `data/nacional/avance.json` aproximadamente cada cinco minutos de actividad. Respeta la espera del portal y registra los errores por documento. Con la descarga iniciada, el importador del BCRA puede esperar el turno de los originales y el verificador de Lean puede procesar los textos que vayan llegando. Los procesos de descarga y de certificación pueden ejecutarse en terminales separadas. Para los PDF escaneados del BCRA, la opción `--ocr spa` usa Tesseract con los datos de castellano instalados.
 
 ```sh
 python3 herramientas/corpus_nacional.py descargar
 python3 herramientas/importar_bcra.py --esperar-actualizados
 export PATH="$HOME/.elan/bin:$PATH"
 python3 herramientas/certificar_corpus.py --seguir
+python3 herramientas/certificar_documentos.py --seguir
 ```
 
 Con `python3 herramientas/consultar_corpus.py lean ID VERSION` podés exportar un módulo ya verificado y repetir la comprobación con `lake env lean`. El corpus abarca normativa nacional. En las normas incorporadas, el verificador de citas externas reconoce las claves del índice de leyes, decretos y decretos-leyes. Los datos de esta edición permiten contar las normas sin enlace y las versiones pendientes de recuperación. [Pruebas de procedencia y cotejo](herramientas/prueba_corpus.py)
+
+### Documentos con numeración repetida o sin artículos
+
+Una comunicación del BCRA puede estar organizada por puntos y páginas. En un anexo puede volver a aparecer el artículo 1°. El control documental conserva esas apariciones y sus posiciones en bytes UTF-8. El núcleo de Lean comprueba que los tramos cubren todo el cuerpo sin huecos, que el índice incluye cada aparición de artículo detectada y que los destinos informados corresponden a ese índice. Para las citas externas comprueba los límites declarados y el resultado del camino en el índice nacional. Durante la compilación, Lean abre además el cuerpo conservado y compara los comienzos de cada tramo y el texto literal de cada cita con su contexto. La fidelidad de la transcripción y la interpretación jurídica requieren consultar la fuente. [Modelo documental](ArLaw/Documento.lean) · [Pruebas de regresión](herramientas/prueba_documental.py)
+
+La consulta `cuerpo ID VERSION` exporta los bytes exactos usados para el control documental. La consulta `versiones` enumera todas las combinaciones de norma y versión. En la entrega, `versiones_y_pruebas.csv` indica la fuente elegida, la huella y el resultado para cada una. `pendientes.csv` lista los casos que requieren texto o comprobación. Ambos se incluyen en `inventario-de-copias.zip`. Para generar una entrega desde una base terminada, ejecutá `python3 herramientas/publicar_corpus.py --destino entrega`. La publicación comprueba las huellas de los archivos guardados y concilia los totales del CSV con los de la base.
 
 ## Seis normas de la auditoría inicial
 

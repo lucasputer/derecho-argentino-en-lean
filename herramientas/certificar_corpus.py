@@ -112,16 +112,16 @@ def preparar_modulo(fila, caminos, carpeta):
 
 def comprobar(texto):
     p = subprocess.run(
-        ["lake", "env", "lean", "--stdin"],
+        ["lake", "env", "lean", "--stdin", "-j1", "-M1800", "-s65536"],
         cwd=RAIZ,
-        input=texto,
+        input=texto + '\n#eval IO.println "VERIFICACION_TERMINADA"\n',
         text=True,
         capture_output=True,
         timeout=600,
         check=False,
     )
-    if p.returncode:
-        return (p.stdout + p.stderr)[-1500:]
+    if p.returncode or p.stdout.splitlines()[-1:] != ["VERIFICACION_TERMINADA"]:
+        return (p.stdout + p.stderr).strip()[-1500:] or f"Lean terminó sin confirmar el lote (código {p.returncode})."
     return ""
 
 
@@ -169,10 +169,25 @@ def procesar(db, filas, caminos, revision):
                 )
 
 
-def procesar_grupo(filas, caminos, revision):
-    db = sqlite3.connect(BD, timeout=45)
+# Se enumeran primero las claves. Cada trabajador lee sólo los cuerpos de su lote.
+LECTURA = """
+          SELECT n.*,v.version,v.estado,
+            CASE WHEN v.estado='recuperado' THEN v.sha256 ELSE copia.sha256 END AS sha256,
+            CASE WHEN v.estado='recuperado' THEN v.html_gz ELSE copia.texto_gz END AS documento,
+            copia.coleccion,copia.edicion,copia.formato,copia.fecha AS fecha_copia,v.consulta
+          FROM versiones v JOIN normas n ON n.id=v.id
+          LEFT JOIN copias copia ON copia.rowid=(
+              SELECT c.rowid FROM copias c WHERE v.estado='copia_fechada'
+              AND c.id=v.id AND c.version=v.version ORDER BY c.prioridad,c.coleccion LIMIT 1)
+          WHERE v.id=? AND v.version=? AND v.estado IN ('recuperado','copia_fechada')"""
+
+
+def procesar_grupo(pares, caminos, revision):
+    db = sqlite3.connect(BD, timeout=90)
+    db.row_factory = sqlite3.Row
     try:
-        procesar(db, filas, caminos, revision)
+        filas = [db.execute(LECTURA, par).fetchone() for par in pares]
+        procesar(db, [f for f in filas if f is not None], caminos, revision)
     finally:
         db.close()
 
@@ -197,29 +212,20 @@ def main():
         caminos.update(parte)
     revision = version_herramientas()
     while True:
-        filas = db.execute(
+        pares = db.execute(
             """
-          SELECT n.*,v.version,v.estado,
-            CASE WHEN v.estado='recuperado' THEN v.sha256 ELSE copia.sha256 END AS sha256,
-            CASE WHEN v.estado='recuperado' THEN v.html_gz ELSE copia.texto_gz END AS documento,
-            copia.coleccion,copia.edicion,copia.formato,copia.fecha AS fecha_copia,v.consulta
-          FROM versiones v JOIN normas n ON n.id=v.id
-          LEFT JOIN copias copia ON copia.rowid=(
-              SELECT c.rowid FROM copias c WHERE v.estado='copia_fechada'
-              AND c.id=v.id AND c.version=v.version ORDER BY c.prioridad,c.coleccion LIMIT 1)
-          LEFT JOIN certificados cert ON (cert.id,cert.version)=(v.id,v.version)
-          WHERE v.estado IN ('recuperado','copia_fechada') AND
-            (cert.id IS NULL OR cert.huella_herramientas!=? OR cert.huella_texto!=
-              CASE WHEN v.estado='recuperado' THEN v.sha256 ELSE copia.sha256 END)
-          ORDER BY v.version,CASE n.tipo WHEN 'Ley' THEN 0 WHEN 'Decreto/Ley' THEN 1
-             WHEN 'Decreto' THEN 2 ELSE 3 END,v.id LIMIT ?""",
-            (revision, 12 * args.procesos),
+            SELECT v.id,v.version FROM versiones v LEFT JOIN certificados c USING(id,version)
+            WHERE v.estado IN ('recuperado','copia_fechada') AND
+              (c.id IS NULL OR c.huella_herramientas!=? OR c.huella_texto!=CASE
+                WHEN v.estado='recuperado' THEN v.sha256 ELSE (SELECT p.sha256 FROM copias p
+                  WHERE (p.id,p.version)=(v.id,v.version) ORDER BY p.prioridad,p.coleccion LIMIT 1) END)
+            ORDER BY v.version,v.id""", (revision,)
         ).fetchall()
-        if filas:
+        if pares:
             with ThreadPoolExecutor(args.procesos) as grupos:
                 tareas = [
-                    grupos.submit(procesar_grupo, filas[i : i + 12], caminos, revision)
-                    for i in range(0, len(filas), 12)
+                    grupos.submit(procesar_grupo, pares[i : i + 24], caminos, revision)
+                    for i in range(0, len(pares), 24)
                 ]
                 for tarea in tareas:
                     tarea.result()

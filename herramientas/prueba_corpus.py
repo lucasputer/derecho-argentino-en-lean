@@ -59,6 +59,34 @@ class CorpusNacional(unittest.TestCase):
             f'<div class="infoleg-norma-body infoleg-mode-{version}">{texto}</div>'
         ).encode()
 
+    def test_el_certificado_documental_se_invalida_si_cambia_la_copia(self):
+        from certificar_documentos import ESQUEMA as documentos, revision_documental
+        from certificar_corpus import version_herramientas
+        from consultar_corpus import documentales_por_norma, exportar_versiones
+        import csv
+        import io
+
+        self.copia("original", "Texto archivado.")
+        nacional.activar_copias(self.db, "original")
+        self.db.execute(documentos)
+        huella = self.db.execute("SELECT sha256 FROM copias WHERE id=1").fetchone()[0]
+        self.db.execute(
+            "INSERT INTO certificados VALUES(?,?,?,?,?,?,NULL)",
+            (1, "original", huella, version_herramientas(), "revisar_estructura", "{}"),
+        )
+        self.db.execute(
+            "INSERT INTO pruebas_documentales VALUES(?,?,?,?,?,?,NULL)",
+            (1, "original", huella, revision_documental(), "verificado", '{"alcance":"texto_continuo"}'),
+        )
+        self.assertEqual(len(list(documentales_por_norma(self.db, 1))), 1)
+        self.copia("original", "Cuerpo corregido.")
+        self.assertEqual(list(documentales_por_norma(self.db, 1)), [])
+        salida = io.StringIO()
+        exportar_versiones(self.db, salida, solo_pendientes=True)
+        filas = {r["version"]: r for r in csv.DictReader(io.StringIO(salida.getvalue()))}
+        self.assertEqual(filas["original"]["comprobacion"], "pendiente de prueba")
+        self.assertEqual(filas["actualizado"]["comprobacion"], "sin texto")
+
     def test_orden_y_procedencia(self):
         self.copia("original", "Original")
         self.copia("indeterminada", "Histórico")

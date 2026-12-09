@@ -10,8 +10,37 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from certificar_corpus import version_herramientas
+from certificar_documentos import revision_documental
 from corpus_nacional import BASE, BD, VERSIONES, cobertura, ruta_oficial
 from cotejar_copias import texto_oficial
+from estructura_documental import cuerpo
+
+
+# El módulo documental sólo cuenta para el mismo cuerpo que inspeccionó el extractor principal.
+DOCUMENTALES = """
+  FROM pruebas_documentales p JOIN certificados c USING(id,version,huella_texto)
+  JOIN versiones v USING(id,version)
+  WHERE p.huella_modelo=? AND c.huella_herramientas=? AND c.estado='revisar_estructura'
+    AND c.huella_texto=CASE WHEN v.estado='recuperado' THEN v.sha256
+        WHEN v.estado='copia_fechada' THEN (SELECT s.sha256 FROM copias s
+        WHERE (s.id,s.version)=(v.id,v.version) ORDER BY s.prioridad,s.coleccion LIMIT 1) END
+"""
+
+
+def tiene_documentales(db):
+    return (
+        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pruebas_documentales'").fetchone()
+        is not None
+    )
+
+
+def documentales_por_norma(db, id_):
+    if not tiene_documentales(db):
+        return []
+    return db.execute(
+        "SELECT p.* " + DOCUMENTALES + " AND p.id=? ORDER BY p.version",
+        (revision_documental(), version_herramientas(), id_),
+    )
 
 
 def informe(db):
@@ -46,6 +75,22 @@ def informe(db):
         e["lean"] = {}
     for version, estado, n in pruebas:
         etapas[version]["lean"][estado] = n
+    for e in etapas.values():
+        e["lean_documental"] = {}
+    if tiene_documentales(db):
+        for v, alcance, n in db.execute(
+            "SELECT p.version,CASE WHEN p.estado='verificado' THEN json_extract(p.detalle,'$.alcance') ELSE 'revisar_prueba' END,COUNT(*) "
+            + DOCUMENTALES
+            + " GROUP BY 1,2",
+            (revision_documental(), version_herramientas()),
+        ):
+            etapas[v]["lean_documental"][alcance] = n
+    for e in etapas.values():
+        total = e["lean"].get("verificado", 0) + sum(
+            n for clase, n in e["lean_documental"].items() if clase != "revisar_prueba"
+        )
+        e["versiones_con_prueba_lean"] = total
+        e["textos_disponibles_sin_prueba_lean"] = e["disponibles"] - total
     normas = db.execute("SELECT COUNT(*) FROM normas").fetchone()[0]
     referidas = db.execute("SELECT COUNT(DISTINCT id) FROM versiones").fetchone()[0]
     return {
@@ -129,6 +174,15 @@ def ficha(db, id_):
                 (id_,),
             )
         ],
+        pruebas_documentales=[
+            dict(
+                version=r["version"],
+                estado=r["estado"],
+                huella_texto=r["huella_texto"],
+                **json.loads(r["detalle"]),
+            )
+            for r in documentales_por_norma(db, id_)
+        ],
         certificados=[
             {k: r[k] for k in ("version", "estado", "huella_texto", "huella_herramientas")}
             for r in certificados_vigentes(db, id_)
@@ -141,7 +195,21 @@ def extraer(db, args):
         for r in certificados_vigentes(db, args.id):
             if r["version"] == args.version and r["estado"] == "verificado":
                 return gzip.decompress(r["modulo_lean_gz"]).decode()
+        for r in documentales_por_norma(db, args.id):
+            if r["version"] == args.version and r["estado"] == "verificado":
+                return gzip.decompress(r["modulo_gz"]).decode()
         raise ValueError("Esta versión todavía no tiene un módulo verificado para el texto seleccionado.")
+    if args.accion == "cuerpo":
+        r = db.execute(
+            """SELECT v.estado,CASE WHEN v.estado='recuperado' THEN v.html_gz ELSE p.texto_gz END AS documento
+            FROM versiones v LEFT JOIN copias p ON p.rowid=(SELECT s.rowid FROM copias s
+                WHERE (s.id,s.version)=(v.id,v.version) ORDER BY s.prioridad,s.coleccion LIMIT 1)
+            WHERE v.id=? AND v.version=? AND v.estado IN ('recuperado','copia_fechada')""",
+            (args.id, args.version),
+        ).fetchone()
+        if not r or r["documento"] is None:
+            raise ValueError("Todavía no se recuperó un cuerpo para esta versión.")
+        return cuerpo(r)
     if args.coleccion:
         r = db.execute(
             "SELECT texto_gz FROM copias WHERE id=? AND version=? AND coleccion=?",
@@ -183,6 +251,45 @@ def exportar_inventario(db, salida):
     salida_csv.writerows(consulta)
 
 
+def exportar_versiones(db, salida, solo_pendientes=False):
+    # Cada versión aparece una sola vez, incluso si se conservan varias copias.
+    doc = tiene_documentales(db)
+    tabla = (
+        "LEFT JOIN pruebas_documentales p ON (p.id,p.version,p.huella_texto)=(v.id,v.version,v.huella) AND p.huella_modelo=?"
+        if doc
+        else ""
+    )
+    estado_doc = "p.estado" if doc else "NULL"
+    detalle_doc = "p.detalle" if doc else "NULL"
+    consulta = db.execute(
+        f"""
+        WITH elegidas AS (
+          SELECT v.*,CASE WHEN v.estado='recuperado' THEN v.sha256 ELSE s.sha256 END AS huella,
+            CASE WHEN v.estado='recuperado' THEN 'InfoLEG' ELSE s.coleccion END AS procedencia
+          FROM versiones v LEFT JOIN copias s ON s.rowid=(SELECT t.rowid FROM copias t
+            WHERE v.estado='copia_fechada' AND (t.id,t.version)=(v.id,v.version) ORDER BY t.prioridad,t.coleccion LIMIT 1)
+        ), filas AS (
+          SELECT v.id AS id_infoleg,n.tipo,n.numero,n.fecha,n.organismo,v.version,v.estado AS descarga,
+            v.procedencia,v.huella AS sha256,v.enlace_catalogo,v.detalle AS detalle_de_descarga,
+            CASE WHEN v.huella IS NULL THEN 'sin texto' WHEN c.estado='verificado' THEN 'articulado verificado'
+              WHEN c.estado='revisar_estructura' AND {estado_doc}='verificado' THEN 'documento verificado'
+              WHEN c.estado='revisar_prueba' OR {estado_doc}='revisar' THEN 'revisar prueba'
+              ELSE 'pendiente de prueba' END AS comprobacion,
+            CASE WHEN c.estado='revisar_estructura' THEN json_extract({detalle_doc},'$.alcance') END AS alcance_documental,
+            COALESCE(json_extract(c.detalle,'$.diagnostico_lean'),json_extract({detalle_doc},'$.diagnostico')) AS diagnostico
+          FROM elegidas v JOIN normas n USING(id) LEFT JOIN certificados c
+          ON (c.id,c.version,c.huella_texto)=(v.id,v.version,v.huella) AND c.huella_herramientas=?
+          {tabla}
+        ) SELECT * FROM filas
+        {"WHERE comprobacion NOT IN ('articulado verificado','documento verificado')" if solo_pendientes else ""}
+        ORDER BY id_infoleg,version""",
+        (version_herramientas(), revision_documental()) if doc else (version_herramientas(),),
+    )
+    escritor = csv.writer(salida, lineterminator="\n")
+    escritor.writerow([d[0] for d in consulta.description])
+    escritor.writerows(consulta)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--base", default=BD, type=Path)
@@ -190,13 +297,13 @@ def main():
     sub.add_parser("cobertura")
     sub.add_parser("inventario", help="Exporta todas las copias y su estado de cotejo en CSV.")
     sub.add_parser("cotejos", help="Exporta a CSV las comparaciones realizadas con InfoLEG.")
-    for nombre in ("ficha", "texto", "lean"):
+    sub.add_parser("versiones", help="Exporta las versiones, las fuentes seleccionadas y las pruebas en CSV.")
+    sub.add_parser("pendientes", help="Exporta las versiones que todavía requieren texto o prueba.")
+    for nombre in ("ficha", "texto", "cuerpo", "lean"):
         q = sub.add_parser(nombre)
         q.add_argument("id", type=int, help="Identificador numérico de InfoLEG.")
-        if nombre in ("texto", "lean"):
-            q.add_argument(
-                "version", choices=(*VERSIONES, "indeterminada") if nombre == "texto" else VERSIONES
-            )
+        if nombre in ("texto", "cuerpo", "lean"):
+            q.add_argument("version", choices=(*VERSIONES, "indeterminada") if nombre == "texto" else VERSIONES)
         if nombre == "texto":
             q.add_argument("--coleccion", help="Nombre de la colección tal como figura en la ficha.")
     args = cli.parse_args()
@@ -208,6 +315,10 @@ def main():
                 exportar_cotejos(db, sys.stdout)
             elif args.accion == "inventario":
                 exportar_inventario(db, sys.stdout)
+            elif args.accion in ("versiones", "pendientes"):
+                exportar_versiones(db, sys.stdout, solo_pendientes=args.accion == "pendientes")
+            elif args.accion == "cuerpo":
+                sys.stdout.buffer.write(extraer(db, args).encode("utf-8"))
             elif args.accion in ("cobertura", "ficha"):
                 resultado = informe(db) if args.accion == "cobertura" else ficha(db, args.id)
                 print(json.dumps(resultado, ensure_ascii=False, indent=2))
