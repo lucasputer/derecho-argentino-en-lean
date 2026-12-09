@@ -26,8 +26,8 @@ def reintentar(db, memoria):
     ).fetchall()
     for (id_,) in ids:
         for es_documento, registros in [
-            (False, certificados_vigentes(db, id_)),
-            (True, documentales_por_norma(db, id_)),
+            (False, list(certificados_vigentes(db, id_))),
+            (True, list(documentales_por_norma(db, id_))),
         ]:
             for r in registros:
                 if r["estado"] not in ("revisar", "revisar_prueba"):
@@ -41,7 +41,9 @@ def reintentar(db, memoria):
                     modulo = gzip.decompress(blob).decode()
                     if es_documento:
                         fuente = Path(tmp) / "cuerpo.txt"
-                        cuerpo = extraer(db, argparse.Namespace(accion="cuerpo", id=id_, version=r["version"]))
+                        cuerpo = extraer(
+                            db, argparse.Namespace(accion="cuerpo", id=id_, version=r["version"])
+                        )
                         fuente.write_bytes(cuerpo.encode())
                         nombre = f"Gen.Doc{id_}{r['version'].capitalize()}"
                         modulo += f"\n#eval ArLaw.Documento.comprobarFuente {lean_str(str(fuente))} {detalle['bytes_del_cuerpo']} {nombre}.tramos {nombre}.citas\n"
@@ -63,7 +65,7 @@ def reintentar(db, memoria):
                 tabla = "pruebas_documentales" if es_documento else "certificados"
                 revision = "huella_modelo" if es_documento else "huella_herramientas"
                 with db:
-                    db.execute(
+                    cambio = db.execute(
                         f"UPDATE {tabla} SET estado='verificado',detalle=? WHERE id=? AND version=? AND huella_texto=? AND {revision}=?",
                         (
                             json.dumps(detalle, ensure_ascii=False),
@@ -73,7 +75,8 @@ def reintentar(db, memoria):
                             r[revision],
                         ),
                     )
-                print(f"{id_} {r['version']}: verificado.", flush=True)
+                if cambio.rowcount:
+                    print(f"{id_} {r['version']}: verificado.", flush=True)
 
 
 if __name__ == "__main__":

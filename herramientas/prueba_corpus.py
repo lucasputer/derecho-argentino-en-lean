@@ -59,6 +59,18 @@ class CorpusNacional(unittest.TestCase):
             f'<div class="infoleg-norma-body infoleg-mode-{version}">{texto}</div>'
         ).encode()
 
+    def test_numero_con_barra_usa_la_ruta_del_identificador(self):
+        raiz = nacional.BASE + "/normativa/nacional/"
+        for referencia in (None, raiz + "resolucion-s/n1-2012-198404"):
+            self.assertEqual(
+                nacional.url_por_nombre(198404, "original", "Resolución", "S/N1", "2012", referencia),
+                raiz + "norma-198404/texto",
+            )
+        self.assertEqual(
+            nacional.url_por_nombre(1, "actualizado", "Ley", "23", "2000", None),
+            raiz + "ley-23-1/actualizacion",
+        )
+
     def test_el_certificado_documental_se_invalida_si_cambia_la_copia(self):
         from certificar_documentos import ESQUEMA as documentos, revision_documental
         from certificar_corpus import version_herramientas

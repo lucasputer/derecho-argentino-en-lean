@@ -264,6 +264,21 @@ def guardar_avance(db, forzar=False):
     temporal.replace(destino)
 
 
+def url_por_nombre(id_, version, tipo, numero, fecha, fuente):
+    prefijo = BASE + "/normativa/nacional/"
+    sufijo = VERSIONES[version]
+    if fuente and fuente.startswith(prefijo):
+        segmento = fuente[len(prefijo) :].strip("/")
+        if re.fullmatch(r"[^/?#]+-" + str(id_), segmento):
+            return prefijo + quote(segmento, safe="%") + "/" + sufijo
+    # S/N, S/N1 y otros números con barra no forman un segmento de URL.
+    if fecha and re.fullmatch(r"[\w-]+", numero):
+        clase = tipo.lower().replace(" ", "-").replace("/", "-")
+        rotulo = f"{clase}-{numero}" if tipo == "Ley" else f"{clase}-{numero}-{fecha[:4]}"
+        return prefijo + quote(f"{rotulo}-{id_}") + "/" + sufijo
+    return BASE + ruta_oficial(id_, version)
+
+
 def ejecutar(db):
     turno(db, 10)
     estado, contenido, demora = descargar(BASE + "/robots.txt")
@@ -279,7 +294,7 @@ def ejecutar(db):
 
     db.executescript(ESQUEMA)
     cotejar(db)
-    for version, sufijo in VERSIONES.items():
+    for version in VERSIONES:
         with db:
             db.execute("INSERT OR REPLACE INTO configuracion VALUES('etapa',?)", (version,))
         activar_copias(db, version)
@@ -304,12 +319,7 @@ def ejecutar(db):
                          ORDER BY version LIMIT 1""",
                     (id_,),
                 ).fetchone()
-                if copia and copia[0].startswith(BASE + "/normativa/nacional/"):
-                    url = quote(copia[0].rstrip("/"), safe=":/%") + "/" + sufijo
-                elif fecha and numero and re.fullmatch(r"[\w/-]+", numero):
-                    clase = tipo.lower().replace(" ", "-").replace("/", "-")
-                    rotulo = f"{clase}-{numero}" if tipo == "Ley" else f"{clase}-{numero}-{fecha[:4]}"
-                    url = BASE + "/normativa/nacional/" + quote(f"{rotulo}-{id_}/{sufijo}", safe="/")
+                url = url_por_nombre(id_, version, tipo, numero, fecha, copia[0] if copia else None)
             if not reglas.can_fetch("*", url):
                 raise ValueError(f"El portal excluye esta ruta: {url}")
             time.sleep(max(0, cuando - time.time()))
@@ -332,8 +342,10 @@ def ejecutar(db):
                 # Las rutas con el número de la norma pueden llevar a una ficha,
                 # en especial cuando el número contiene una barra. La próxima
                 # consulta usa el identificador numérico y vuelve a verificar la versión.
-                probar_canonica = url != BASE + ruta_oficial(id_, version) and intentos == 1 and (
-                    isinstance(e, ValueError) or codigo in (301, 302, 404, 410)
+                probar_canonica = (
+                    url != BASE + ruta_oficial(id_, version)
+                    and intentos == 1
+                    and (isinstance(e, ValueError) or codigo in (301, 302, 404, 410))
                 )
                 estado = "reintentar" if probar_canonica or (transitorio and intentos < 5) else "revisar"
                 espera = max(demora, min(3600, 30 * 2 ** min(intentos, 7)))
