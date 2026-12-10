@@ -137,7 +137,7 @@ theorem NodeTree.findId_of_lookupPath :
     simp only [NodeTree.isStrictBST, Bool.and_eq_true] at hbst
     have hlt : x.idNorma < n.idNorma :=
       (isStrictBST_bounds l lo (some n.idNorma) rest x hbst.1.2 hp).2 n.idNorma rfl
-    simp only [NodeTree.findId, if_pos hlt]
+    simp only [NodeTree.findId, ite_eq_left hlt]
     exact findId_of_lookupPath l lo (some n.idNorma) rest x hbst.1.2 hp
   | .node n l r, lo, hi, true :: rest, x, hbst, hp => by
     simp only [NodeTree.lookupPath] at hp
@@ -145,7 +145,7 @@ theorem NodeTree.findId_of_lookupPath :
     have hgt : n.idNorma < x.idNorma :=
       (isStrictBST_bounds r (some n.idNorma) hi rest x hbst.2 hp).1 n.idNorma rfl
     have hnotlt : ¬ x.idNorma < n.idNorma := Nat.not_lt_of_gt hgt
-    simp only [NodeTree.findId, if_neg hnotlt, if_pos hgt]
+    simp only [NodeTree.findId, ite_eq_right hnotlt, ite_eq_left hgt]
     exact findId_of_lookupPath r (some n.idNorma) hi rest x hbst.2 hp
 
 /-- Arista con los caminos que identifican sus dos extremos en el árbol. -/
@@ -193,7 +193,6 @@ theorem acyclic_of_tree_certificate
           some (e.src, e.dst)
       | _, _ => some (e.src, e.dst))
     edges hzero e he
-  dsimp only at hstep
   cases hs : tree.lookupPath e.srcPath with
   | none => simp [hs] at hstep
   | some sn =>

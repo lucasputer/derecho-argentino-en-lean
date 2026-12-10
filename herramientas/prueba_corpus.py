@@ -166,6 +166,32 @@ class CorpusNacional(unittest.TestCase):
         with self.assertRaises(ValueError):
             nacional.guardar(self.db, 1, "actualizado", self.oficial("original", "Otro"), "hoy")
 
+    def test_la_edicion_anterior_se_consulta_con_su_version_de_lean(self):
+        from consultar_corpus import (
+            EDICION_416,
+            certificados_vigentes,
+            productores_para_lectura,
+        )
+
+        self.copia("original", "Texto archivado.")
+        nacional.activar_copias(self.db, "original")
+        huella = self.db.execute("SELECT sha256 FROM copias").fetchone()[0]
+        self.db.execute(
+            "INSERT INTO certificados VALUES(?,?,?,?,?,?,NULL)",
+            (1, "original", huella, EDICION_416.articulado[1], "verificado", "{}"),
+        )
+        lectura = productores_para_lectura(self.db)
+        self.assertEqual(lectura.lean, "4.16.0")
+        self.assertEqual(len(list(certificados_vigentes(self.db, 1, lectura))), 1)
+        self.assertEqual(list(certificados_vigentes(self.db, 1)), [])
+        self.copia("original", "Texto corregido.")
+        self.assertEqual(list(certificados_vigentes(self.db, 1, lectura)), [])
+        self.db.execute(
+            "INSERT INTO certificados VALUES(?,?,?,?,?,?,NULL)",
+            (1, "actualizado", huella, "productor desconocido", "verificado", "{}"),
+        )
+        self.assertNotEqual(productores_para_lectura(self.db), EDICION_416)
+
     def test_cotejo_invalida_huellas_y_distingue_versiones(self):
         self.copia("actualizado", "Artículo 1° Empléase.")
         self.copia("original", "Artículo 1° Empléase.")

@@ -27,7 +27,7 @@ python3 herramientas/consultar_corpus.py cuerpo 25552 actualizado | less
 
 Para buscar otra ley por número, abrí la base en un lector de SQLite y ejecutá, por ejemplo, `SELECT id, titulo FROM normas WHERE tipo = 'Ley' AND numero = '20744';`. Usá el `id` de la fila para consultar su ficha.
 
-**Repetí la prueba en Lean.** Con Elan instalado, estos comandos compilan el proyecto y comprueban el módulo de esa versión. El repositorio fija Lean 4.16.0. [Instalación de Elan](https://github.com/leanprover/elan)
+**Repetí la prueba en Lean.** El repositorio usa Lean 4.36.0. La edición del 9 de diciembre conserva las pruebas hechas con Lean 4.16.0. La ficha y el informe de cobertura indican la versión del compilador correspondiente a esas pruebas. Con Elan instalado, estos comandos compilan el proyecto y vuelven a comprobar el módulo elegido con Lean 4.36.0. [Instalación de Elan](https://github.com/leanprover/elan)
 
 ```sh
 lake build
@@ -112,6 +112,8 @@ python3 herramientas/certificar_corpus.py --seguir
 python3 herramientas/certificar_documentos.py --seguir
 ```
 
+Si un certificado queda en «revisar prueba» por falta de memoria, podés repetirlo en forma individual con `python3 herramientas/reintentar_pruebas.py`. La opción `--memoria` fija el límite por proceso en MiB.
+
 Con `python3 herramientas/consultar_corpus.py lean ID VERSION` podés exportar un módulo ya verificado y repetir la comprobación con `lake env lean`. El corpus abarca normativa nacional. En las normas incorporadas, el verificador de citas externas reconoce las claves del índice de leyes, decretos y decretos-leyes. Los datos de esta edición permiten contar las normas sin enlace y las versiones pendientes de recuperación. [Pruebas de procedencia y cotejo](herramientas/prueba_corpus.py)
 
 ### Documentos con numeración repetida o sin artículos
@@ -146,7 +148,7 @@ La disposición rotulada «Undécimo» tiene su propia clave, `transitorias:T11`
 - **Índice de citas.** El árbol contiene **102.948 claves canónicas** de la edición utilizada, correspondientes a 27.346 leyes, 73.142 decretos y 2.460 decretos-leyes. Una coincidencia prueba que la clave pertenece al árbol. Ante una discrepancia, Lean comprueba que el camino aportado no devuelve esa clave. La búsqueda exhaustiva en los datos de origen la hace Python. [Índice en Lean](ArLaw/Index.lean)
 - **Grafo de modificaciones.** Las seis normas y sus vecinas directas en ambos sentidos forman un subgrafo inducido de **887 normas y 1.712 relaciones**. Lean prueba que cada arista va de un rango mayor a uno menor y que ningún camino dirigido vuelve al punto de partida. También comprueba que no hay inversiones de fecha en el subgrafo. Para el catálogo completo, un programa en Lean lee los tres CSV, comprueba los extremos y la igualdad de las dos tablas de relaciones, y evalúa un certificado de rangos sobre las 378.002 aristas. El teorema `aciclicoSiDecrece` prueba que ese control excluye ciclos. El programa también identifica las seis inversiones de fecha y las compara con el informe. [Teorema general](ArLaw/Graph.lean) · [Certificados del relevamiento](Gen/InfolegGraph.lean) · [Verificador nacional en Lean](herramientas/verificar_grafo_nacional.lean) · [Resultado sobre los tres CSV](resultados/grafo_nacional_en_lean.txt)
 
-Las pruebas usan Lean 4.16.0 sin Mathlib. En los **38 teoremas generados** no aparecen `sorryAx` ni `Lean.ofReduceBool`. De esos teoremas, 33 están libres de axiomas, cuatro usan `propext` y la prueba de aciclicidad del subgrafo usa `propext` y `Quot.sound`. [Verificador de axiomas](herramientas/verificar_axiomas.lean)
+Con Lean 4.36.0, la auditoría de los **38 teoremas generados** encontró uno libre de axiomas, uno que usa sólo `propext`, seis que usan `propext` y `Quot.sound` y 30 que también usan `Classical.choice`. Ninguno depende de `sorryAx` ni de `Lean.ofReduceBool`. El proyecto usa la biblioteca estándar de Lean. [Verificador de axiomas](herramientas/verificar_axiomas.lean)
 
 ## Qué comprueba Python y hasta dónde llega el relevamiento
 

@@ -45,7 +45,7 @@ def leerCSV [Inhabited α] (ruta : System.FilePath) (cab : Array String) (inicia
       if (← numero.get) == 0 || (← parcial.get).entreComillas then
         throw (IO.userError s!"CSV vacío o incompleto: {ruta}.")
       return false
-    let r := (linea.dropRightWhile (fun c => c == '\n' || c == '\r')).foldl
+    let r := (linea.dropEndWhile (fun c : Char => c == '\n' || c == '\r')).foldl
       (leerCaracter cab.size) (← parcial.swap {})
     if r.entreComillas then
       parcial.set (leerCaracter cab.size r '\n')

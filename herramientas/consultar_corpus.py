@@ -9,13 +9,46 @@ import sys
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from typing import NamedTuple
 
 from certificar_corpus import version_herramientas
 from certificar_documentos import revision_documental
-from corpus_nacional import BASE, BD, VERSIONES, cobertura, ruta_oficial
+from corpus_nacional import BASE, BD, RAIZ, VERSIONES, cobertura, ruta_oficial
 from cotejar_copias import PAGINA_COMPARABLE, texto_oficial
 from estructura_documental import cuerpo
 from revisiones_lean import compatibles
+
+
+class Productores(NamedTuple):
+    lean: str
+    articulado: tuple[str, str]
+    documental: tuple[str, str]
+
+
+EDICION_416 = Productores(
+    "4.16.0",
+    compatibles("7bcffb4a8cc35357c3967ce35428762771a7d6abafeb3c2cc31e3a5d643dcd66"),
+    compatibles("9f3ed18d38c4a76065fb20458fd888a4d3176b8f6d9939e25d1198d63312abb1"),
+)
+
+
+def productores_actuales():
+    lean = (RAIZ / "lean-toolchain").read_text().strip().split(":v")[-1]
+    return Productores(lean, compatibles(version_herramientas()), compatibles(revision_documental()))
+
+
+def productores_para_lectura(db):
+    # Una base en plena migración muestra el avance con el compilador actual.
+    # La certificación y la publicación siempre usan productores_actuales().
+    fila = db.execute("SELECT huella_herramientas FROM certificados LIMIT 1").fetchone()
+    if fila and fila[0] in EDICION_416.articulado:
+        otra = db.execute(
+            "SELECT 1 FROM certificados WHERE huella_herramientas NOT IN (?,?) LIMIT 1", EDICION_416.articulado
+        ).fetchone()
+        if not otra:
+            return EDICION_416
+    return productores_actuales()
+
 
 # El módulo documental sólo cuenta para el mismo cuerpo que inspeccionó el extractor principal.
 DOCUMENTALES = """
@@ -35,16 +68,18 @@ def tiene_documentales(db):
     )
 
 
-def documentales_por_norma(db, id_):
+def documentales_por_norma(db, id_, productores=None):
     if not tiene_documentales(db):
         return []
+    productores = productores or productores_actuales()
     return db.execute(
         "SELECT p.* " + DOCUMENTALES + " AND p.id=? ORDER BY p.version",
-        (*compatibles(revision_documental()), *compatibles(version_herramientas()), id_),
+        (*productores.documental, *productores.articulado, id_),
     )
 
 
-def informe(db):
+def informe(db, productores=None):
+    productores = productores or productores_actuales()
     estados = cobertura(db)
     etapas = {}
     for version in VERSIONES:
@@ -70,7 +105,7 @@ def informe(db):
             THEN v.sha256 WHEN v.estado='copia_fechada' THEN (
               SELECT c.sha256 FROM copias c WHERE (c.id,c.version)=(v.id,v.version)
               ORDER BY c.prioridad,c.coleccion LIMIT 1) END GROUP BY cert.version,cert.estado""",
-        compatibles(version_herramientas()),
+        productores.articulado,
     )
     for e in etapas.values():
         e["lean"] = {}
@@ -83,7 +118,7 @@ def informe(db):
             "SELECT p.version,CASE WHEN p.estado='verificado' THEN json_extract(p.detalle,'$.alcance') ELSE 'revisar_prueba' END,COUNT(*) "
             + DOCUMENTALES
             + " GROUP BY 1,2",
-            (*compatibles(revision_documental()), *compatibles(version_herramientas())),
+            (*productores.documental, *productores.articulado),
         ):
             etapas[v]["lean_documental"][alcance] = n
     for e in etapas.values():
@@ -95,6 +130,7 @@ def informe(db):
     normas = db.execute("SELECT COUNT(*) FROM normas").fetchone()[0]
     referidas = db.execute("SELECT COUNT(DISTINCT id) FROM versiones").fetchone()[0]
     return {
+        "version_lean_de_las_pruebas": productores.lean,
         "fecha_del_recuento_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "huella_catalogo": db.execute("SELECT valor FROM configuracion WHERE clave='catalogo'").fetchone()[0],
         "normas_catalogadas": normas,
@@ -150,7 +186,8 @@ def informe(db):
     }
 
 
-def certificados_vigentes(db, id_):
+def certificados_vigentes(db, id_, productores=None):
+    productores = productores or productores_actuales()
     return db.execute(
         """
         SELECT cert.* FROM certificados cert JOIN versiones v ON (v.id,v.version)=(cert.id,cert.version)
@@ -158,16 +195,18 @@ def certificados_vigentes(db, id_):
         WHEN v.estado='recuperado' THEN v.sha256 WHEN v.estado='copia_fechada' THEN (
           SELECT c.sha256 FROM copias c WHERE (c.id,c.version)=(v.id,v.version)
           ORDER BY c.prioridad,c.coleccion LIMIT 1) END ORDER BY v.version""",
-        (id_, *compatibles(version_herramientas())),
+        (id_, *productores.articulado),
     )
 
 
-def ficha(db, id_):
+def ficha(db, id_, productores=None):
+    productores = productores or productores_actuales()
     fila = db.execute("SELECT * FROM normas WHERE id=?", (id_,)).fetchone()
     if fila is None:
         raise ValueError("El identificador no figura en esta edición del catálogo.")
     return dict(
         fila,
+        version_lean_de_las_pruebas=productores.lean,
         versiones=[
             dict(r)
             for r in db.execute(
@@ -198,21 +237,22 @@ def ficha(db, id_):
                 huella_modelo=r["huella_modelo"],
                 **json.loads(r["detalle"]),
             )
-            for r in documentales_por_norma(db, id_)
+            for r in documentales_por_norma(db, id_, productores)
         ],
         certificados=[
             {k: r[k] for k in ("version", "estado", "huella_texto", "huella_herramientas")}
-            for r in certificados_vigentes(db, id_)
+            for r in certificados_vigentes(db, id_, productores)
         ],
     )
 
 
-def extraer(db, args):
+def extraer(db, args, productores=None):
     if args.accion == "lean":
-        for r in certificados_vigentes(db, args.id):
+        productores = productores or productores_actuales()
+        for r in certificados_vigentes(db, args.id, productores):
             if r["version"] == args.version and r["estado"] == "verificado":
                 return gzip.decompress(r["modulo_lean_gz"]).decode()
-        for r in documentales_por_norma(db, args.id):
+        for r in documentales_por_norma(db, args.id, productores):
             if r["version"] == args.version and r["estado"] == "verificado":
                 return gzip.decompress(r["modulo_gz"]).decode()
         raise ValueError("Esta versión todavía no tiene un módulo verificado para el texto seleccionado.")
@@ -276,7 +316,8 @@ def huella_modulo(blob, id_, version, prefijo):
     return sha256(codigo).hexdigest()
 
 
-def exportar_versiones(db, salida, solo_pendientes=False):
+def exportar_versiones(db, salida, solo_pendientes=False, productores=None):
+    productores = productores or productores_actuales()
     # Cada versión aparece una sola vez, incluso si se conservan varias copias.
     doc = tiene_documentales(db)
     tabla = (
@@ -317,9 +358,7 @@ def exportar_versiones(db, salida, solo_pendientes=False):
         ) SELECT * FROM filas
         {"WHERE comprobacion NOT IN ('articulado verificado','documento verificado')" if solo_pendientes else ""}
         ORDER BY id_infoleg,version""",
-        (*compatibles(version_herramientas()), *compatibles(revision_documental()))
-        if doc
-        else compatibles(version_herramientas()),
+        (*productores.articulado, *productores.documental) if doc else productores.articulado,
     )
     escritor = csv.writer(salida, lineterminator="\n")
     escritor.writerow([d[0] for d in consulta.description])
@@ -352,11 +391,15 @@ def main():
             elif args.accion == "inventario":
                 exportar_inventario(db, sys.stdout)
             elif args.accion in ("versiones", "pendientes"):
-                exportar_versiones(db, sys.stdout, solo_pendientes=args.accion == "pendientes")
+                exportar_versiones(
+                    db, sys.stdout, solo_pendientes=args.accion == "pendientes", productores=productores_para_lectura(db)
+                )
             elif args.accion in ("cuerpo", "lean"):
-                sys.stdout.buffer.write(extraer(db, args).encode("utf-8"))
+                productores = productores_para_lectura(db) if args.accion == "lean" else None
+                sys.stdout.buffer.write(extraer(db, args, productores).encode("utf-8"))
             elif args.accion in ("cobertura", "ficha"):
-                resultado = informe(db) if args.accion == "cobertura" else ficha(db, args.id)
+                productores = productores_para_lectura(db)
+                resultado = informe(db, productores) if args.accion == "cobertura" else ficha(db, args.id, productores)
                 print(json.dumps(resultado, ensure_ascii=False, indent=2))
             else:
                 print(extraer(db, args))

@@ -170,7 +170,6 @@ theorem external_all_in_index {idx : IndexTree} {n : Norma}
     (fun r : ExternalRef =>
       if idx.lookup r.path == some r.target then none else some (r.site, r.target, r.raw))
     n.externalRefs h r hr
-  dsimp only at hnone
   split at hnone
   · rename_i heq
     exact ⟨r.path, beq_iff_eq.mp heq⟩
@@ -187,7 +186,6 @@ theorem internal_all_exist {n : Norma}
       | some a => if a.key == r.target then none else some (r.site, r.target)
       | none => some (r.site, r.target))
     n.internalRefs h r hr
-  dsimp only at hnone
   cases hl : n.artTree.lookup r.path with
   | none => simp [hl] at hnone
   | some a =>
