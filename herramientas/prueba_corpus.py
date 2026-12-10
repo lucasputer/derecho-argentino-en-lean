@@ -112,6 +112,8 @@ class CorpusNacional(unittest.TestCase):
         import csv
         import gzip
         import io
+        import subprocess
+        import sys
         from hashlib import sha256
 
         from certificar_corpus import version_herramientas
@@ -136,6 +138,13 @@ class CorpusNacional(unittest.TestCase):
         exportar_versiones(self.db, inventario)
         prueba = next(r for r in csv.DictReader(io.StringIO(inventario.getvalue())) if r["version"] == "original")
         self.assertEqual(prueba["sha256_modulo_lean"], sha256(modulo).hexdigest())
+        self.db.commit()
+        base = self.db.execute("PRAGMA database_list").fetchone()[2]
+        exportado = subprocess.check_output([
+            sys.executable, str(Path(__file__).with_name("consultar_corpus.py")),
+            "--base", base, "lean", "1", "original",
+        ])
+        self.assertEqual(sha256(exportado).hexdigest(), prueba["sha256_modulo_lean"])
         self.assertEqual(prueba["huella_generador_lean"], revision_documental())
         self.assertEqual(len(list(documentales_por_norma(self.db, 1))), 1)
         self.copia("original", "Cuerpo corregido.")

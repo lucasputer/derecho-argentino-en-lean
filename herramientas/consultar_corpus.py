@@ -353,7 +353,7 @@ def main():
                 exportar_inventario(db, sys.stdout)
             elif args.accion in ("versiones", "pendientes"):
                 exportar_versiones(db, sys.stdout, solo_pendientes=args.accion == "pendientes")
-            elif args.accion == "cuerpo":
+            elif args.accion in ("cuerpo", "lean"):
                 sys.stdout.buffer.write(extraer(db, args).encode("utf-8"))
             elif args.accion in ("cobertura", "ficha"):
                 resultado = informe(db) if args.accion == "cobertura" else ficha(db, args.id)
