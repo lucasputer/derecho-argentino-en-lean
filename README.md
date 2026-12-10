@@ -8,7 +8,9 @@ En **3.928 artículos y disposiciones**, el relevamiento identifica **nueve hall
 
 El catálogo contiene **427.012 normas nacionales**. De ellas, **190.625** tienen al menos un enlace al texto y **236.387** sólo tienen ficha en esta edición. Hay **8.746 versiones actualizadas** y **190.441 versiones originales**. Una norma puede figurar en ambos grupos. La columna «tipo» del catálogo permite distinguir las leyes de las resoluciones, los decretos y los demás actos. [Catálogo del Ministerio de Justicia](https://datos.jus.gob.ar/es_AR/dataset/base-de-datos-legislativos-infoleg) · [Recuento fechado de la ampliación](resultados/cobertura_nacional.json) · [Copias cotejadas con InfoLEG, en CSV](resultados/cotejos_con_infoleg.csv)
 
-La primera etapa recuperó y verificó en Lean las **8.746 versiones actualizadas**. La segunda incorpora y comprueba las **190.441 versiones originales** enlazadas por el catálogo. El recuento fechado indica cuántas ya tienen texto y prueba. La Constitución ingresó con la auditoría inicial. Una página que sólo remite al PDF del emisor queda identificada como «solo_enlace» hasta recuperar el documento.
+Las dos etapas terminaron. Lean comprobó las **8.746 versiones actualizadas** y las **190.441 versiones originales** enlazadas por el catálogo. De las **199.187 versiones**, 162.391 tienen una prueba sobre el articulado y 36.796 tienen una prueba documental sobre el cuerpo conservado. Cada fila del inventario identifica el texto utilizado y el módulo de Lean que compiló. La Constitución ingresó con la auditoría inicial.
+
+El cotejo específico de 41 avisos abreviados encontró que InfoLEG también los publicó en síntesis. Para seis de esas normas se recuperó y comprobó el instrumento completo de la Superintendencia de Seguros de la Nación. Para las otras 35, la prueba corresponde a la síntesis publicada. En 3.094 copias, la atribución al original surge de comparar ediciones históricas. La base registra además 218.725 copias sin cotejo directo con InfoLEG. El informe distingue las copias de las versiones, porque una versión puede tener varias fuentes.
 
 | Qué querés saber | Dónde mirarlo |
 |---|---|

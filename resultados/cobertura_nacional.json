@@ -1,5 +1,5 @@
 {
-  "fecha_del_recuento_utc": "2026-12-09T23:19:30+00:00",
+  "fecha_del_recuento_utc": "2026-12-10T00:09:23+00:00",
   "huella_catalogo": "47c006b5b4e8c4e71f52a01a9446f04db96b31fa1057fc23b0a2d5a62a4e4546",
   "normas_catalogadas": 427012,
   "normas_con_enlace": 190625,
@@ -30,29 +30,26 @@
     },
     "original": {
       "catalogo": 190441,
-      "oficiales": 2697,
-      "con_copia": 187337,
-      "disponibles": 190022,
-      "pendientes_de_texto": 419,
+      "oficiales": 2950,
+      "con_copia": 187544,
+      "disponibles": 190441,
+      "pendientes_de_texto": 0,
       "estados_de_descarga": {
-        "copia_fechada": 187325,
-        "pendiente": 384,
-        "recuperado": 2697,
-        "reintentar": 31,
-        "solo_enlace": 4
+        "copia_fechada": 187497,
+        "recuperado": 2944
       },
       "lean": {
-        "revisar_estructura": 15386,
-        "verificado": 51300
+        "revisar_estructura": 35434,
+        "verificado": 155007
       },
       "lean_documental": {
-        "articulos_localizados": 2337,
-        "estructura_documental": 2947,
-        "rotulos_repetidos": 1269,
-        "texto_continuo": 4617
+        "articulos_localizados": 10117,
+        "estructura_documental": 9375,
+        "rotulos_repetidos": 4255,
+        "texto_continuo": 11687
       },
-      "versiones_con_prueba_lean": 62470,
-      "textos_disponibles_sin_prueba_lean": 127552
+      "versiones_con_prueba_lean": 190441,
+      "textos_disponibles_sin_prueba_lean": 0
     }
   },
   "versiones_por_tipo": [
@@ -66,7 +63,7 @@
       "tipo": "Acordada",
       "version": "original",
       "catalogo": 315,
-      "disponibles": 312
+      "disponibles": 315
     },
     {
       "tipo": "Acta",
@@ -90,13 +87,13 @@
       "tipo": "Circular",
       "version": "original",
       "catalogo": 191,
-      "disponibles": 190
+      "disponibles": 191
     },
     {
       "tipo": "Comunicación",
       "version": "original",
       "catalogo": 13328,
-      "disponibles": 13250
+      "disponibles": 13328
     },
     {
       "tipo": "Convenio",
@@ -114,7 +111,7 @@
       "tipo": "Decisión",
       "version": "original",
       "catalogo": 491,
-      "disponibles": 484
+      "disponibles": 491
     },
     {
       "tipo": "Decisión Administrativa",
@@ -126,7 +123,7 @@
       "tipo": "Decisión Administrativa",
       "version": "original",
       "catalogo": 5365,
-      "disponibles": 5363
+      "disponibles": 5365
     },
     {
       "tipo": "Decreto",
@@ -156,7 +153,7 @@
       "tipo": "Directiva",
       "version": "original",
       "catalogo": 588,
-      "disponibles": 562
+      "disponibles": 588
     },
     {
       "tipo": "Disposición",
@@ -168,7 +165,7 @@
       "tipo": "Disposición",
       "version": "original",
       "catalogo": 29734,
-      "disponibles": 29702
+      "disponibles": 29734
     },
     {
       "tipo": "Instrucción",
@@ -192,7 +189,7 @@
       "tipo": "Laudo",
       "version": "original",
       "catalogo": 14,
-      "disponibles": 13
+      "disponibles": 14
     },
     {
       "tipo": "Ley",
@@ -264,24 +261,24 @@
       "tipo": "Resolución",
       "version": "original",
       "catalogo": 107070,
-      "disponibles": 106801
+      "disponibles": 107070
     }
   ],
   "copias_por_procedencia": [
     {
       "coleccion": "BCRA",
       "version": "original",
-      "cantidad": 12833
+      "cantidad": 12909
     },
     {
       "coleccion": "Boletín Oficial (PDF con huella)",
       "version": "original",
-      "cantidad": 3274
+      "cantidad": 3376
     },
     {
       "coleccion": "Boletín Oficial archivado",
       "version": "original",
-      "cantidad": 44
+      "cantidad": 73
     },
     {
       "coleccion": "Boletín recopilado",
@@ -344,6 +341,16 @@
       "cantidad": 185
     },
     {
+      "coleccion": "SSN - Kronos",
+      "version": "original",
+      "cantidad": 1
+    },
+    {
+      "coleccion": "UART",
+      "version": "original",
+      "cantidad": 5
+    },
+    {
       "coleccion": "UNLu",
       "version": "actualizado",
       "cantidad": 95
@@ -360,22 +367,29 @@
     }
   ],
   "originales_de_atribucion_inferida": 3094,
-  "avisos_sintetizados_del_boletin": 38,
+  "avisos_sintetizados_del_boletin": 41,
+  "versiones_con_solo_aviso_sintetizado": 0,
+  "paginas_de_infoleg_identificadas_como_sintesis_en_el_cotejo": 41,
+  "sintesis_con_instrumento_completo_seleccionado": 6,
   "copias_de_version_indeterminada": 2104,
   "anexos_inventariados": 276,
   "cotejos_con_portal": [
     {
       "resultado": "coincide",
-      "comparaciones": 42
+      "comparaciones": 57
     },
     {
       "resultado": "difiere",
-      "comparaciones": 485
+      "comparaciones": 521
+    },
+    {
+      "resultado": "sin texto comparable",
+      "comparaciones": 320
     }
   ],
   "boletin_originales_con_articulado": {
     "difiere": 1,
     "sin cotejar": 156461
   },
-  "copias_sin_cotejo": 218882
+  "copias_sin_cotejo": 218725
 }
