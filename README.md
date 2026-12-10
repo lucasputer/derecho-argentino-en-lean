@@ -4,6 +4,37 @@ Este proyecto permite seguir una remisión desde el artículo que la formula has
 
 En **3.928 artículos y disposiciones**, el relevamiento identifica **nueve hallazgos**. Hay dos remisiones sin coincidencia literal, cinco a artículos derogados y dos a decretos históricos ausentes del índice. La auditoría reproduce los pasajes, identifica las normas modificatorias y enlaza las fuentes oficiales. [Leer la auditoría](resultados/auditoria.md)
 
+## Guía rápida
+
+Podés leer la [auditoría de las seis normas](resultados/auditoria.md) en GitHub. Para consultar las **199.187 versiones** sin conexión, descargá la base SQLite de la [edición del 9 de diciembre de 2026](https://github.com/lucasputer/derecho-argentino-en-lean/releases/tag/v2026.12.09). La misma entrega incluye el inventario de fuentes y pruebas en CSV.
+
+Con Python 3.11 o posterior y la CLI de GitHub (`gh`) autenticada en una cuenta con acceso, ejecutá estos comandos desde el directorio donde quieras guardar el proyecto.
+
+```sh
+gh repo clone lucasputer/derecho-argentino-en-lean
+cd derecho-argentino-en-lean
+mkdir -p data/nacional
+gh release download v2026.12.09 --pattern corpus-nacional.sqlite3.gz --output data/nacional/corpus.sqlite3.gz
+gzip -d data/nacional/corpus.sqlite3.gz
+```
+
+**Consultá una ley.** La Ley de Contrato de Trabajo 20.744 tiene el identificador **25552** en InfoLEG. La ficha muestra las fuentes y las versiones disponibles. El segundo comando abre el texto que se usó para verificar la versión actualizada.
+
+```sh
+python3 herramientas/consultar_corpus.py ficha 25552
+python3 herramientas/consultar_corpus.py cuerpo 25552 actualizado | less
+```
+
+Para buscar otra ley por número, abrí la base en un lector de SQLite y ejecutá, por ejemplo, `SELECT id, titulo FROM normas WHERE tipo = 'Ley' AND numero = '20744';`. Usá el `id` de la fila para consultar su ficha.
+
+**Repetí la prueba en Lean.** Con Elan instalado, estos comandos compilan el proyecto y comprueban el módulo de esa versión. El repositorio fija Lean 4.16.0. [Instalación de Elan](https://github.com/leanprover/elan)
+
+```sh
+lake build
+python3 herramientas/consultar_corpus.py lean 25552 actualizado > data/nacional/ContratoDeTrabajo.lean
+lake env lean data/nacional/ContratoDeTrabajo.lean
+```
+
 ## Corpus nacional
 
 El catálogo contiene **427.012 normas nacionales**. De ellas, **190.625** tienen al menos un enlace al texto y **236.387** sólo tienen ficha en esta edición. Hay **8.746 versiones actualizadas** y **190.441 versiones originales**. Una norma puede figurar en ambos grupos. La columna «tipo» del catálogo permite distinguir las leyes de las resoluciones, los decretos y los demás actos. [Catálogo del Ministerio de Justicia](https://datos.jus.gob.ar/es_AR/dataset/base-de-datos-legislativos-infoleg) · [Recuento fechado de la ampliación](resultados/cobertura_nacional.json) · [Copias cotejadas con InfoLEG, en CSV](resultados/cotejos_con_infoleg.csv)
