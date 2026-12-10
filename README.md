@@ -1,6 +1,6 @@
 # Derecho argentino en Lean 4
 
-Este proyecto permite seguir una remisión desde el artículo que la formula hasta el artículo o la norma que cita. La auditoría inicial cubre seis normas nacionales. La ampliación incorpora las versiones originales y actualizadas que enlaza el catálogo de InfoLEG, con procedencia y cotejo por copia. Toma como antecedente el proyecto de derecho federal canadiense en Lean. [Proyecto canadiense](https://github.com/richardsondx/lean-canadian-law)
+Este proyecto permite seguir una remisión desde el artículo que la formula hasta el artículo o la norma que cita. La auditoría inicial cubre seis normas nacionales. La ampliación incorpora las versiones originales y actualizadas que enlaza el catálogo de InfoLEG, con procedencia y cotejo por copia.
 
 En **3.928 artículos y disposiciones**, el relevamiento identifica **nueve hallazgos**. Hay dos remisiones sin coincidencia literal, cinco a artículos derogados y dos a decretos históricos ausentes del índice. La auditoría reproduce los pasajes, identifica las normas modificatorias y enlaza las fuentes oficiales. [Leer la auditoría](resultados/auditoria.md)
 
