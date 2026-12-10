@@ -2,21 +2,20 @@
 
 import argparse
 import csv
-import sys
 import gzip
 import json
 import sqlite3
-from datetime import datetime, timezone
+import sys
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
 from certificar_corpus import version_herramientas
-from revisiones_lean import compatibles
 from certificar_documentos import revision_documental
 from corpus_nacional import BASE, BD, VERSIONES, cobertura, ruta_oficial
-from cotejar_copias import texto_oficial
+from cotejar_copias import PAGINA_COMPARABLE, texto_oficial
 from estructura_documental import cuerpo
-
+from revisiones_lean import compatibles
 
 # El módulo documental sólo cuenta para el mismo cuerpo que inspeccionó el extractor principal.
 DOCUMENTALES = """
@@ -50,10 +49,10 @@ def informe(db):
     etapas = {}
     for version in VERSIONES:
         filas = db.execute(
-            """
+            f"""
           SELECT COUNT(*) AS catalogo, SUM(directo) AS oficiales, SUM(copia) AS con_copia,
             SUM(copia OR directo) AS disponibles FROM (
-            SELECT v.estado='recuperado' AS directo, EXISTS(
+            SELECT {PAGINA_COMPARABLE} AS directo, EXISTS(
                 SELECT 1 FROM copias c WHERE (c.id,c.version)=(v.id,v.version)) AS copia
             FROM versiones v WHERE v.version=?)""",
             (version,),
@@ -96,7 +95,7 @@ def informe(db):
     normas = db.execute("SELECT COUNT(*) FROM normas").fetchone()[0]
     referidas = db.execute("SELECT COUNT(DISTINCT id) FROM versiones").fetchone()[0]
     return {
-        "fecha_del_recuento_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "fecha_del_recuento_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "huella_catalogo": db.execute("SELECT valor FROM configuracion WHERE clave='catalogo'").fetchone()[0],
         "normas_catalogadas": normas,
         "normas_con_enlace": referidas,
@@ -126,6 +125,9 @@ def informe(db):
               SELECT 1 FROM copias c WHERE (c.id,c.version)=(s.id,s.version) AND c.formato!=s.formato)""").fetchone()[0],
         "paginas_de_infoleg_identificadas_como_sintesis_en_el_cotejo": db.execute(
             "SELECT COUNT(*) FROM versiones WHERE detalle='La publicación de InfoLEG se identifica como síntesis.'"
+        ).fetchone()[0],
+        "sintesis_con_instrumento_completo_seleccionado": db.execute(
+            "SELECT COUNT(*) FROM versiones WHERE estado='copia_fechada' AND detalle='La publicación de InfoLEG se identifica como síntesis.'"
         ).fetchone()[0],
         "copias_de_version_indeterminada": db.execute(
             "SELECT COUNT(*) FROM copias WHERE version='indeterminada'"
@@ -234,7 +236,7 @@ def extraer(db, args):
             raise ValueError("No hay copia de esa colección para la versión indicada.")
         return gzip.decompress(r[0]).decode()
     r = db.execute(
-        "SELECT html_gz FROM versiones WHERE id=? AND version=? AND estado='recuperado'",
+        f"SELECT html_gz FROM versiones v WHERE id=? AND version=? AND {PAGINA_COMPARABLE}",
         (args.id, args.version),
     ).fetchone()
     if not r:
@@ -243,13 +245,13 @@ def extraer(db, args):
 
 
 def exportar_cotejos(db, salida):
-    consulta = db.execute("""SELECT n.id AS id_infoleg,n.tipo,n.numero,c.version AS version_copia,
+    consulta = db.execute(f"""SELECT n.id AS id_infoleg,n.tipo,n.numero,c.version AS version_copia,
         c.coleccion,c.fecha AS fecha_copia,c.tipo_fecha,c.atribucion,t.version_oficial,t.consulta_oficial,
         t.resultado,t.metodo,t.texto_copia AS sha256_texto_copia,t.texto_oficial AS sha256_texto_oficial
         FROM cotejos t JOIN normas n ON n.id=t.id
         JOIN copias c ON (c.id,c.version,c.coleccion,c.sha256)=(t.id,t.version_copia,t.coleccion,t.archivo_copia)
         JOIN versiones v ON (v.id,v.version,v.sha256)=(t.id,t.version_oficial,t.archivo_oficial)
-        WHERE v.estado='recuperado' OR t.resultado='sin texto comparable' ORDER BY n.id,c.version,c.coleccion,t.version_oficial""")
+        WHERE {PAGINA_COMPARABLE} OR t.resultado='sin texto comparable' ORDER BY n.id,c.version,c.coleccion,t.version_oficial""")
     salida_csv = csv.writer(salida, lineterminator="\n")
     salida_csv.writerow([d[0] for d in consulta.description] + ["url_oficial"])
     for r in consulta:

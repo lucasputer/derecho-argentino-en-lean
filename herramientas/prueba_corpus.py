@@ -92,14 +92,32 @@ class CorpusNacional(unittest.TestCase):
             raiz + "ley-23-1/actualizacion",
         )
 
+    def test_el_instrumento_completo_conserva_el_cotejo_con_la_sintesis(self):
+        from types import SimpleNamespace
+
+        from consultar_corpus import extraer
+
+        nacional.guardar(self.db, 1, "original", self.oficial("original", "<p>Síntesis publicada.</p>"), "2026-12-09")
+        self.copia("original", "Resolución completa y anexo.", "SSN - Kronos")
+        self.db.execute("""UPDATE versiones SET estado='copia_fechada',
+            detalle='La publicación de InfoLEG se identifica como síntesis.' WHERE version='original'""")
+        cotejar(self.db)
+        self.assertEqual(self.db.execute("SELECT cotejo FROM estado_copias").fetchone()[0], "difiere")
+        consulta = SimpleNamespace(id=1, version="original", coleccion=None, accion="texto")
+        self.assertEqual(extraer(self.db, consulta), "Síntesis publicada.")
+        consulta.accion = "cuerpo"
+        self.assertEqual(extraer(self.db, consulta), "Resolución completa y anexo.")
+
     def test_el_certificado_documental_se_invalida_si_cambia_la_copia(self):
-        from certificar_documentos import ESQUEMA as documentos, revision_documental
-        from certificar_corpus import version_herramientas
-        from consultar_corpus import documentales_por_norma, exportar_versiones
         import csv
         import gzip
-        from hashlib import sha256
         import io
+        from hashlib import sha256
+
+        from certificar_corpus import version_herramientas
+        from certificar_documentos import ESQUEMA as documentos
+        from certificar_documentos import revision_documental
+        from consultar_corpus import documentales_por_norma, exportar_versiones
 
         self.copia("original", "Texto archivado.")
         nacional.activar_copias(self.db, "original")
